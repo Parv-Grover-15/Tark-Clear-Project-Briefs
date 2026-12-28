@@ -1,7 +1,7 @@
 import { initHeroScene } from "./scene.js";
 
 const MAX_CHARS = 4000;
-const STORAGE_KEY = "tark:frontend:v1";
+const STORAGE_KEY = "tark:chat:v1";
 
 const SAMPLES = {
   bakery: {
@@ -160,21 +160,39 @@ function buildPreviewForCustomText(text) {
   };
 }
 
-// DOM References
+// DOM Elements
+const introBackdrop = document.getElementById("intro-backdrop");
+const introWordmark = document.getElementById("intro-wordmark");
+const typedTark = document.getElementById("typed-tark");
+const typedDot = document.getElementById("typed-dot");
+const appShell = document.getElementById("app-shell");
+
+const sidebar = document.getElementById("sidebar");
+const collapseSidebarBtn = document.getElementById("collapse-sidebar-btn");
+const openSidebarBtn = document.getElementById("open-sidebar-btn");
+const newChatBtn = document.getElementById("new-chat-btn");
+const historyListEl = document.getElementById("history-list");
+const replayIntroBtn = document.getElementById("replay-intro-btn");
+const openSettingsBtn = document.getElementById("open-settings-btn");
+const settingsModal = document.getElementById("settings-modal");
+const closeSettingsBtn = document.getElementById("close-settings-btn");
+const modalReplayBtn = document.getElementById("modal-replay-btn");
+const clearHistoryBtn = document.getElementById("clear-history-btn");
+
+const topbarSessionLabel = document.getElementById("topbar-session-label");
+const mockBadge = document.getElementById("mock-badge");
+const welcomeStage = document.getElementById("welcome-stage");
+const skeletonState = document.getElementById("skeleton-state");
+const resultsWrap = document.getElementById("results-wrap");
+const debugLine = document.getElementById("debug-line");
+
 const heroCanvas = document.getElementById("hero-canvas");
 const requestInput = document.getElementById("request-input");
 const charCounter = document.getElementById("char-counter");
+const clearDraftBtn = document.getElementById("clear-draft-btn");
 const analyzeForm = document.getElementById("analyze-form");
 const analyzeBtn = document.getElementById("analyze-btn");
-const clearBtn = document.getElementById("clear-btn");
-const headerClearBtn = document.getElementById("header-clear-btn");
-const heroBakeryBtn = document.getElementById("hero-bakery-btn");
-const mockBadge = document.getElementById("mock-badge");
-const errorBanner = document.getElementById("error-banner");
-const debugLine = document.getElementById("debug-line");
-const skeletonState = document.getElementById("skeleton-state");
-const emptyState = document.getElementById("empty-state");
-const resultsGrid = document.getElementById("results-grid");
+const errorToast = document.getElementById("error-toast");
 
 const highlightedRequestEl = document.getElementById("highlighted-request");
 const confirmedListEl = document.getElementById("confirmed-list");
@@ -194,56 +212,83 @@ const addDeliverableBtn = document.getElementById("add-deliverable-btn");
 const addTbcBtn = document.getElementById("add-tbc-btn");
 const addQuestionBtn = document.getElementById("add-question-btn");
 
-// State
+// App State
 let state = {
-  text: "",
-  analysis: null,
-  deliverables: [],
-  toBeConfirmed: [],
-  questions: [],
-  activeId: null,
+  draftText: "",
+  sessions: [], // { id, title, createdAt, text, analysis, deliverables, toBeConfirmed, questions }
+  activeSessionId: null,
+  activeHighlightId: null,
 };
 
 let heroScene = null;
 
 function saveState() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        draftText: state.draftText,
+        sessions: state.sessions,
+        activeSessionId: state.activeSessionId,
+      })
+    );
   } catch {
-    // ignore quota errors
+    // ignore storage errors
   }
 }
 
 function loadState() {
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-    if (typeof raw.text === "string") state.text = raw.text;
-    if (raw.analysis) state.analysis = raw.analysis;
-    if (Array.isArray(raw.deliverables)) state.deliverables = raw.deliverables;
-    if (Array.isArray(raw.toBeConfirmed)) state.toBeConfirmed = raw.toBeConfirmed;
-    if (Array.isArray(raw.questions)) state.questions = raw.questions;
+    if (typeof raw.draftText === "string") state.draftText = raw.draftText;
+    if (Array.isArray(raw.sessions)) state.sessions = raw.sessions;
+    if (raw.activeSessionId) state.activeSessionId = raw.activeSessionId;
   } catch {
     // ignore malformed storage
   }
 }
 
-function updateCounter() {
-  const len = requestInput.value.length;
-  charCounter.textContent = `${len.toLocaleString()} / ${MAX_CHARS.toLocaleString()} characters`;
-  const over = len > MAX_CHARS;
-  charCounter.classList.toggle("over-limit", over);
-  analyzeBtn.disabled = over;
-  headerClearBtn.classList.toggle("hidden", !len && !state.analysis);
+function getActiveSession() {
+  return state.sessions.find((s) => s.id === state.activeSessionId) || null;
 }
 
-function showError(msg) {
-  if (!msg) {
-    errorBanner.classList.add("hidden");
-    errorBanner.textContent = "";
-  } else {
-    errorBanner.classList.remove("hidden");
-    errorBanner.textContent = msg;
+// =========================================================
+// Opening Typing Animation: TARK in center -> dock top-left
+// =========================================================
+function playIntroAnimation() {
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  introWordmark.classList.remove("is-docked");
+  introBackdrop.classList.remove("is-hidden");
+  appShell.classList.remove("is-ready");
+  typedTark.textContent = "";
+  typedDot.textContent = "";
+
+  if (reduced) {
+    typedTark.textContent = "TARK";
+    typedDot.textContent = ".";
+    introWordmark.classList.add("is-docked");
+    introBackdrop.classList.add("is-hidden");
+    appShell.classList.add("is-ready");
+    return;
   }
+
+  const word = "TARK";
+  let idx = 0;
+  const typeNext = () => {
+    if (idx < word.length) {
+      typedTark.textContent += word[idx];
+      idx++;
+      setTimeout(typeNext, 130);
+    } else {
+      typedDot.textContent = ".";
+      setTimeout(() => {
+        introWordmark.classList.add("is-docked");
+        introBackdrop.classList.add("is-hidden");
+        appShell.classList.add("is-ready");
+      }, 280);
+    }
+  };
+  setTimeout(typeNext, 220);
 }
 
 function escapeHtml(str) {
@@ -254,11 +299,50 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
-function renderHighlightedRequest() {
-  const { text, analysis, activeId } = state;
-  if (!analysis) return;
+function updateCounter() {
+  const len = requestInput.value.length;
+  charCounter.textContent = `${len.toLocaleString()} / ${MAX_CHARS.toLocaleString()}`;
+  const over = len > MAX_CHARS;
+  charCounter.classList.toggle("over-limit", over);
+  analyzeBtn.disabled = over;
+}
 
+function showError(msg) {
+  if (!msg) {
+    errorToast.classList.add("hidden");
+    errorToast.textContent = "";
+  } else {
+    errorToast.classList.remove("hidden");
+    errorToast.textContent = msg;
+  }
+}
+
+function renderHistory() {
+  if (state.sessions.length === 0) {
+    historyListEl.innerHTML =
+      '<li class="history-empty">No past messages yet.<br/>Paste one below to start.</li>';
+    return;
+  }
+
+  historyListEl.innerHTML = state.sessions
+    .map((s) => {
+      const isActive = s.id === state.activeSessionId;
+      return `
+      <li class="history-item ${isActive ? "is-active" : ""}">
+        <button type="button" class="history-item-btn" data-session-id="${s.id}">
+          <span class="history-title">${escapeHtml(s.title)}</span>
+          <span class="history-meta">${escapeHtml(s.createdAt)}</span>
+        </button>
+        <button type="button" class="history-del-btn" data-del-session="${s.id}" title="Delete" aria-label="Delete session">×</button>
+      </li>`;
+    })
+    .join("");
+}
+
+function renderHighlightedRequest(session) {
+  const { text, analysis } = session;
   const spans = [];
+
   for (const c of analysis.confirmed || []) {
     const off = findOffsets(text, c.quote);
     if (off) spans.push({ ...off, kind: "confirmed", id: c.id });
@@ -285,7 +369,7 @@ function renderHighlightedRequest() {
   for (const s of nonOverlapping) {
     if (s.start > pos) html += escapeHtml(text.slice(pos, s.start));
     const cls = s.kind === "confirmed" ? "hl hl-confirmed" : "hl hl-unclear";
-    const activeCls = activeId === s.id ? " hl-active" : "";
+    const activeCls = state.activeHighlightId === s.id ? " hl-active" : "";
     html += `<mark class="${cls}${activeCls}" data-id="${s.id}">${escapeHtml(
       text.slice(s.start, s.end)
     )}</mark>`;
@@ -294,17 +378,12 @@ function renderHighlightedRequest() {
   if (pos < text.length) html += escapeHtml(text.slice(pos));
 
   highlightedRequestEl.innerHTML = html;
-
   const activeMark = highlightedRequestEl.querySelector(".hl-active");
-  if (activeMark) {
-    activeMark.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }
+  if (activeMark) activeMark.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
-function renderExtractedScope() {
-  const { analysis, activeId } = state;
-  if (!analysis) return;
-
+function renderExtractedScope(session) {
+  const { analysis } = session;
   const confirmed = analysis.confirmed || [];
   const unclear = analysis.unclear || [];
   const missing = [...(analysis.missing || [])].sort((a, b) => a.tier - b.tier);
@@ -318,7 +397,7 @@ function renderExtractedScope() {
     .map(
       (item) => `
       <li>
-        <button type="button" class="scope-item ${activeId === item.id ? "is-active" : ""}" data-select-id="${item.id}">
+        <button type="button" class="scope-item ${state.activeHighlightId === item.id ? "is-active" : ""}" data-select-id="${item.id}">
           <div class="scope-item-row">
             <span class="scope-label">${escapeHtml(item.label)}</span>
             ${item.polarity === "excluded" ? '<span class="badge-dark">Out of scope</span>' : ""}
@@ -333,12 +412,12 @@ function renderExtractedScope() {
     .map(
       (item) => `
       <li>
-        <button type="button" class="scope-item ${activeId === item.id ? "is-active" : ""}" data-select-id="${item.id}">
+        <button type="button" class="scope-item ${state.activeHighlightId === item.id ? "is-active" : ""}" data-select-id="${item.id}">
           <div class="scope-label">${escapeHtml(item.label)}</div>
           <p class="scope-why">${escapeHtml(item.why)}</p>
           ${(item.quotes || [])
-          .map((q) => `<p class="scope-quote">&ldquo;${escapeHtml(q)}&rdquo;</p>`)
-          .join("")}
+            .map((q) => `<p class="scope-quote">&ldquo;${escapeHtml(q)}&rdquo;</p>`)
+            .join("")}
         </button>
       </li>`
     )
@@ -349,7 +428,7 @@ function renderExtractedScope() {
       (item) => `
       <li class="scope-item" style="cursor: default">
         <div class="scope-item-row">
-          <span style="font-size: 13.5px">${escapeHtml(item.label)}</span>
+          <span style="font-size: 13px">${escapeHtml(item.label)}</span>
           <span class="badge-tier">T${item.tier}</span>
         </div>
       </li>`
@@ -361,8 +440,8 @@ function renderExtractedScope() {
     .join("");
 }
 
-function renderEditableBrief() {
-  deliverablesListEl.innerHTML = state.deliverables
+function renderEditableBrief(session) {
+  deliverablesListEl.innerHTML = session.deliverables
     .map(
       (item) => `
       <li class="edit-row">
@@ -372,7 +451,7 @@ function renderEditableBrief() {
     )
     .join("");
 
-  tbcListEl.innerHTML = state.toBeConfirmed
+  tbcListEl.innerHTML = session.toBeConfirmed
     .map(
       (item) => `
       <li class="edit-row">
@@ -382,7 +461,7 @@ function renderEditableBrief() {
     )
     .join("");
 
-  const sortedQuestions = [...state.questions].sort((a, b) => a.tier - b.tier);
+  const sortedQuestions = [...session.questions].sort((a, b) => a.tier - b.tier);
   questionsListEl.innerHTML = sortedQuestions
     .map(
       (q) => `
@@ -395,36 +474,37 @@ function renderEditableBrief() {
     .join("");
 }
 
-function renderAll() {
-  requestInput.value = state.text;
+function renderWorkspace() {
+  renderHistory();
+  requestInput.value = state.draftText;
   updateCounter();
 
-  if (!state.analysis) {
+  const session = getActiveSession();
+  if (!session) {
+    topbarSessionLabel.textContent = "New Project Brief";
     mockBadge.classList.add("hidden");
-    debugLine.classList.add("hidden");
-    resultsGrid.classList.add("hidden");
-    emptyState.classList.remove("hidden");
+    resultsWrap.classList.add("hidden");
+    welcomeStage.classList.remove("hidden");
     return;
   }
 
-  emptyState.classList.add("hidden");
-  resultsGrid.classList.remove("hidden");
-  resultsGrid.classList.add("animate-in");
+  topbarSessionLabel.textContent = session.title;
+  mockBadge.classList.toggle("hidden", !session.analysis.meta?.mockMode);
+  welcomeStage.classList.add("hidden");
+  resultsWrap.classList.remove("hidden");
 
-  mockBadge.classList.toggle("hidden", !state.analysis.meta?.mockMode);
-  debugLine.classList.remove("hidden");
-  debugLine.textContent = `Model: ${state.analysis.meta.model} · Router: ${state.analysis.meta.routerReason} · Checklists: ${state.analysis.meta.checklists.join(", ")}`;
+  debugLine.textContent = `Model: ${session.analysis.meta.model} · Router: ${session.analysis.meta.routerReason} · Checklists: ${session.analysis.meta.checklists.join(", ")}`;
 
-  renderHighlightedRequest();
-  renderExtractedScope();
-  renderEditableBrief();
+  renderHighlightedRequest(session);
+  renderExtractedScope(session);
+  renderEditableBrief(session);
 }
 
 function runAnalysis(text) {
   showError("");
   const trimmed = text.trim();
   if (!trimmed) {
-    showError("Paste a client request or choose a sample first.");
+    showError("Paste a client email, message, or WhatsApp text first.");
     return;
   }
   if (text.length > MAX_CHARS) {
@@ -432,9 +512,8 @@ function runAnalysis(text) {
     return;
   }
 
-  // Show skeleton structure while analyzing
-  emptyState.classList.add("hidden");
-  resultsGrid.classList.add("hidden");
+  welcomeStage.classList.add("hidden");
+  resultsWrap.classList.add("hidden");
   skeletonState.classList.remove("hidden");
   analyzeBtn.disabled = true;
   heroScene?.pulse();
@@ -447,36 +526,113 @@ function runAnalysis(text) {
       ? structuredClone(matchedSample.data)
       : buildPreviewForCustomText(text);
 
-    state.text = text;
-    state.analysis = data;
-    state.activeId = null;
-    state.deliverables = (data.confirmed || [])
-      .filter((c) => c.polarity === "requested")
-      .map((c) => ({ id: c.id, text: c.label }));
-    state.toBeConfirmed = [
-      ...(data.missing || []).map((m) => ({
-        id: m.id,
-        text: `[Missing · T${m.tier}] ${m.label}`,
-      })),
-      ...(data.unclear || []).map((u) => ({
-        id: u.id,
-        text: `[Unclear] ${u.label} — ${u.why}`,
-      })),
-    ];
-    state.questions = [...(data.questions || [])].sort(
-      (a, b) => a.tier - b.tier
-    );
+    const shortTitle =
+      trimmed.replace(/^(hi!|hello!|hey!?)\s*/i, "").slice(0, 36) +
+      (trimmed.length > 36 ? "…" : "");
+
+    const session = {
+      id: `s-${Date.now()}`,
+      title: shortTitle || "Untitled request",
+      createdAt: new Date().toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+      text,
+      analysis: data,
+      deliverables: (data.confirmed || [])
+        .filter((c) => c.polarity === "requested")
+        .map((c) => ({ id: c.id, text: c.label })),
+      toBeConfirmed: [
+        ...(data.missing || []).map((m) => ({
+          id: m.id,
+          text: `[Missing · T${m.tier}] ${m.label}`,
+        })),
+        ...(data.unclear || []).map((u) => ({
+          id: u.id,
+          text: `[Unclear] ${u.label} — ${u.why}`,
+        })),
+      ],
+      questions: [...(data.questions || [])].sort((a, b) => a.tier - b.tier),
+    };
+
+    state.sessions.unshift(session);
+    state.activeSessionId = session.id;
+    state.activeHighlightId = null;
+    state.draftText = "";
 
     skeletonState.classList.add("hidden");
     analyzeBtn.disabled = false;
     saveState();
-    renderAll();
-  }, 750);
+    renderWorkspace();
+  }, 700);
 }
 
-// Event Listeners
+// Sidebar & Modal Controls
+function toggleSidebar(collapse) {
+  if (window.innerWidth <= 900) {
+    sidebar.classList.toggle("is-open-mobile", !collapse);
+  } else {
+    sidebar.classList.toggle("is-collapsed", collapse);
+    openSidebarBtn.classList.toggle("hidden", !collapse);
+    introWordmark.style.opacity = collapse ? "0" : "1";
+  }
+}
+
+collapseSidebarBtn.addEventListener("click", () => toggleSidebar(true));
+openSidebarBtn.addEventListener("click", () => toggleSidebar(false));
+
+newChatBtn.addEventListener("click", () => {
+  state.activeSessionId = null;
+  state.activeHighlightId = null;
+  showError("");
+  saveState();
+  renderWorkspace();
+  if (window.innerWidth <= 900) toggleSidebar(true);
+});
+
+openSettingsBtn.addEventListener("click", () =>
+  settingsModal.classList.remove("hidden")
+);
+closeSettingsBtn.addEventListener("click", () =>
+  settingsModal.classList.add("hidden")
+);
+settingsModal.addEventListener("click", (e) => {
+  if (e.target === settingsModal) settingsModal.classList.add("hidden");
+});
+
+replayIntroBtn.addEventListener("click", playIntroAnimation);
+modalReplayBtn.addEventListener("click", () => {
+  settingsModal.classList.add("hidden");
+  playIntroAnimation();
+});
+
+clearHistoryBtn.addEventListener("click", () => {
+  state.sessions = [];
+  state.activeSessionId = null;
+  state.activeHighlightId = null;
+  saveState();
+  settingsModal.classList.add("hidden");
+  renderWorkspace();
+});
+
+// Composer Events
 requestInput.addEventListener("input", () => {
-  state.text = requestInput.value;
+  state.draftText = requestInput.value;
+  updateCounter();
+  saveState();
+});
+
+requestInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    runAnalysis(requestInput.value);
+  }
+});
+
+clearDraftBtn.addEventListener("click", () => {
+  state.draftText = "";
+  requestInput.value = "";
+  showError("");
   updateCounter();
   saveState();
 });
@@ -490,101 +646,111 @@ document.querySelectorAll("[data-sample]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const key = btn.getAttribute("data-sample");
     if (SAMPLES[key]) {
-      state.text = SAMPLES[key].text;
-      requestInput.value = state.text;
-      showError("");
+      state.draftText = SAMPLES[key].text;
+      requestInput.value = state.draftText;
       updateCounter();
-      saveState();
+      runAnalysis(state.draftText);
     }
   });
 });
 
-heroBakeryBtn.addEventListener("click", () => {
-  state.text = SAMPLES.bakery.text;
-  requestInput.value = state.text;
-  updateCounter();
-  document.getElementById("workspace")?.scrollIntoView({ behavior: "smooth" });
-  runAnalysis(state.text);
-});
-
-function clearDraft() {
-  state = {
-    text: "",
-    analysis: null,
-    deliverables: [],
-    toBeConfirmed: [],
-    questions: [],
-    activeId: null,
-  };
-  localStorage.removeItem(STORAGE_KEY);
-  showError("");
-  renderAll();
-}
-
-clearBtn.addEventListener("click", clearDraft);
-headerClearBtn.addEventListener("click", clearDraft);
-
-// Highlight selection sync between middle & left columns
+// History & Workspace Delegated Clicks
 document.addEventListener("click", (e) => {
+  const sessionBtn = e.target.closest("[data-session-id]");
+  if (sessionBtn) {
+    state.activeSessionId = sessionBtn.getAttribute("data-session-id");
+    state.activeHighlightId = null;
+    saveState();
+    renderWorkspace();
+    if (window.innerWidth <= 900) toggleSidebar(true);
+    return;
+  }
+
+  const delBtn = e.target.closest("[data-del-session]");
+  if (delBtn) {
+    const id = delBtn.getAttribute("data-del-session");
+    state.sessions = state.sessions.filter((s) => s.id !== id);
+    if (state.activeSessionId === id) {
+      state.activeSessionId = state.sessions[0]?.id || null;
+    }
+    saveState();
+    renderWorkspace();
+    return;
+  }
+
   const selectBtn = e.target.closest("[data-select-id], mark[data-id]");
   if (selectBtn) {
-    state.activeId =
+    const session = getActiveSession();
+    if (!session) return;
+    state.activeHighlightId =
       selectBtn.getAttribute("data-select-id") ||
       selectBtn.getAttribute("data-id");
-    renderHighlightedRequest();
-    renderExtractedScope();
+    renderHighlightedRequest(session);
+    renderExtractedScope(session);
     return;
   }
 
   const removeBtn = e.target.closest("[data-remove]");
   if (removeBtn) {
+    const session = getActiveSession();
+    if (!session) return;
     const listName = removeBtn.getAttribute("data-remove");
     const id = removeBtn.getAttribute("data-id");
-    state[listName] = state[listName].filter((item) => item.id !== id);
+    session[listName] = session[listName].filter((item) => item.id !== id);
     saveState();
-    renderEditableBrief();
+    renderEditableBrief(session);
   }
 });
 
 document.addEventListener("input", (e) => {
   const field = e.target.closest("[data-list]");
   if (!field) return;
+  const session = getActiveSession();
+  if (!session) return;
   const listName = field.getAttribute("data-list");
   const id = field.getAttribute("data-id");
-  state[listName] = state[listName].map((item) =>
+  session[listName] = session[listName].map((item) =>
     item.id === id ? { ...item, text: field.value } : item
   );
   saveState();
 });
 
 addDeliverableBtn.addEventListener("click", () => {
-  state.deliverables.push({ id: `del-${Date.now()}`, text: "" });
+  const session = getActiveSession();
+  if (!session) return;
+  session.deliverables.push({ id: `del-${Date.now()}`, text: "" });
   saveState();
-  renderEditableBrief();
+  renderEditableBrief(session);
 });
 
 addTbcBtn.addEventListener("click", () => {
-  state.toBeConfirmed.push({ id: `tbc-${Date.now()}`, text: "" });
+  const session = getActiveSession();
+  if (!session) return;
+  session.toBeConfirmed.push({ id: `tbc-${Date.now()}`, text: "" });
   saveState();
-  renderEditableBrief();
+  renderEditableBrief(session);
 });
 
 addQuestionBtn.addEventListener("click", () => {
-  state.questions.push({ id: `q-${Date.now()}`, text: "", tier: 2 });
+  const session = getActiveSession();
+  if (!session) return;
+  session.questions.push({ id: `q-${Date.now()}`, text: "", tier: 2 });
   saveState();
-  renderEditableBrief();
+  renderEditableBrief(session);
 });
 
 copyBriefBtn.addEventListener("click", async () => {
+  const session = getActiveSession();
+  if (!session) return;
   const lines = [
     "DELIVERABLES (Confirmed)",
-    ...(state.deliverables.length
-      ? state.deliverables.map((d) => `- ${d.text}`)
+    ...(session.deliverables.length
+      ? session.deliverables.map((d) => `- ${d.text}`)
       : ["- None confirmed yet"]),
     "",
     "TO BE CONFIRMED",
-    ...(state.toBeConfirmed.length
-      ? state.toBeConfirmed.map((t) => `- ${t.text}`)
+    ...(session.toBeConfirmed.length
+      ? session.toBeConfirmed.map((t) => `- ${t.text}`)
       : ["- None"]),
   ];
   await navigator.clipboard.writeText(lines.join("\n"));
@@ -593,7 +759,9 @@ copyBriefBtn.addEventListener("click", async () => {
 });
 
 copyQuestionsBtn.addEventListener("click", async () => {
-  const sorted = [...state.questions].sort((a, b) => a.tier - b.tier);
+  const session = getActiveSession();
+  if (!session) return;
+  const sorted = [...session.questions].sort((a, b) => a.tier - b.tier);
   const lines = [
     "QUESTIONS FOR CLIENT",
     ...(sorted.length
@@ -607,7 +775,8 @@ copyQuestionsBtn.addEventListener("click", async () => {
 
 // Boot
 loadState();
-renderAll();
+renderWorkspace();
+playIntroAnimation();
 initHeroScene(heroCanvas).then((sceneApi) => {
   heroScene = sceneApi;
 });

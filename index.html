@@ -1,17 +1,17 @@
 <!doctype html>
 <html lang="en">
-
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Tark — Clear Project Briefs from Client Requests</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link
-    href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
-    rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css" />
-  <script type="importmap">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TARK — Clear Project Briefs</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="importmap">
       {
         "imports": {
           "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -19,288 +19,319 @@
         }
       }
     </script>
-</head>
+  </head>
+  <body>
+    <!-- Opening Typing Splash -> Docks to Top-Left Corner -->
+    <div id="intro-backdrop" class="intro-backdrop" aria-hidden="true"></div>
+    <h1 id="intro-wordmark" class="intro-wordmark">
+      <span id="typed-tark"></span><span class="dot-accent" id="typed-dot"></span><span class="intro-cursor" aria-hidden="true"></span>
+    </h1>
 
-<body>
-  <div class="grain-overlay" aria-hidden="true"></div>
-
-  <div class="container">
-    <!-- Header -->
-    <header class="site-header">
-      <div class="brand-group">
-        <h1 class="wordmark">Tark<span class="wordmark-dot">.</span></h1>
-        <span class="eyebrow">Pre-Quote Scope Clarifier</span>
-      </div>
-
-      <div class="header-actions">
-        <nav class="nav-links" aria-label="Primary">
-          <a href="#workspace">Workspace</a>
-          <a href="#samples">Samples</a>
-        </nav>
-        <span id="mock-badge" class="pill-badge hidden">
-          <span class="pill-dot"></span>
-          Mock data
-        </span>
-        <button id="header-clear-btn" type="button" class="btn btn-ghost hidden">
-          Clear draft
-        </button>
-      </div>
-    </header>
-
-    <!-- 3D Hero -->
-    <section class="hero" aria-label="Introduction">
-      <div class="hero-copy">
-        <span class="eyebrow">Frontend Prototype · 01 / HTML · CSS · JS</span>
-        <h2 class="hero-title">
-          One pasted request.<br />
-          <span class="serif-italic">Zero guesswork</span> before quoting.
-        </h2>
-        <p class="hero-sub">
-          Tark separates what a client actually stated from what is vague,
-          contradictory, or missing—turning messy messages into an editable
-          brief and tiered follow-up questions.
-        </p>
-        <div class="hero-cta-row">
-          <a href="#workspace" class="btn btn-primary" style="text-decoration: none">
-            Start with a request <span aria-hidden="true">→</span>
-          </a>
-          <button id="hero-bakery-btn" type="button" class="btn btn-ghost">
-            Load Bakery example
+    <div id="app-shell" class="app-shell">
+      <!-- Left Sidebar (History + New Message + Settings) -->
+      <aside id="sidebar" class="sidebar" aria-label="Conversation history">
+        <div class="sidebar-top">
+          <button
+            id="collapse-sidebar-btn"
+            type="button"
+            class="icon-btn"
+            title="Toggle sidebar"
+            aria-label="Toggle sidebar"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="3" width="18" height="18" rx="3" />
+              <line x1="9" y1="3" x2="9" y2="21" />
+            </svg>
           </button>
         </div>
-        <div class="hero-legend">
-          <span class="legend-item">
-            <span class="dot dot-green"></span> Confirmed quote
-          </span>
-          <span class="legend-item">
-            <span class="dot dot-yellow"></span> Unclear / vague
-          </span>
-          <span class="legend-item">
-            <span class="dot dot-cream"></span> Missing decision
-          </span>
-        </div>
-      </div>
 
-      <div class="hero-stage">
-        <canvas id="hero-canvas" class="hero-canvas"></canvas>
-        <div class="stage-fallback">
-          Interactive 3D Scope Prism (WebGL unavailable in this browser).
-        </div>
-        <span class="stage-hint">Drag to rotate · Scroll to separate layers</span>
-      </div>
-    </section>
-
-    <!-- Input Composer -->
-    <section id="workspace" class="composer-section">
-      <div class="cream-card">
-        <div class="composer-top">
-          <div>
-            <span class="card-eyebrow">Paste Client Request</span>
-            <h3 class="card-title">
-              Paste an email, Slack message, or DM below
-            </h3>
-          </div>
-
-          <div id="samples" class="sample-pills">
-            <span class="card-eyebrow" style="margin: 0 4px 0 0">Samples:</span>
-            <button type="button" class="sample-btn" data-sample="bakery">
-              Bakery website
-            </button>
-            <button type="button" class="sample-btn" data-sample="portfolio">
-              Portfolio + exclusion
-            </button>
-            <button type="button" class="sample-btn" data-sample="contradiction">
-              Contradiction + shop
-            </button>
-          </div>
+        <div class="sidebar-new-wrap">
+          <button id="new-chat-btn" type="button" class="new-chat-btn">
+            <span>New analysis</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+          </button>
         </div>
 
-        <p class="privacy-notice">
-          Your text is sent to an AI provider. Remove names, passwords and
-          private details.
-        </p>
+        <div class="sidebar-section-label">History</div>
+        <ul id="history-list" class="history-list"></ul>
 
-        <form id="analyze-form">
-          <textarea id="request-input" class="request-input" rows="4"
-            placeholder="Paste a client request here (up to 4,000 characters)..."></textarea>
+        <div class="sidebar-footer">
+          <button id="replay-intro-btn" type="button" class="sidebar-footer-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polygon points="5 3 19 12 5 21 5 3" />
+            </svg>
+            Replay TARK intro
+          </button>
+          <button id="open-settings-btn" type="button" class="sidebar-footer-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.84 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+            Settings
+          </button>
+        </div>
+      </aside>
 
-          <div class="composer-footer">
-            <span id="char-counter" class="char-counter">
-              0 / 4,000 characters
+      <!-- Main Workspace -->
+      <div class="main-area">
+        <header class="topbar">
+          <div class="topbar-left">
+            <button
+              id="open-sidebar-btn"
+              type="button"
+              class="icon-btn hidden"
+              title="Open sidebar"
+              aria-label="Open sidebar"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="3" width="18" height="18" rx="3" />
+                <line x1="9" y1="3" x2="9" y2="21" />
+              </svg>
+            </button>
+            <span id="topbar-session-label" class="topbar-title">
+              New Project Brief
             </span>
-
-            <div style="display: flex; align-items: center; gap: 10px">
-              <button id="clear-btn" type="button" class="btn btn-ghost-dark">
-                Clear draft
-              </button>
-              <button id="analyze-btn" type="submit" class="btn btn-primary">
-                Analyze request <span aria-hidden="true">→</span>
-              </button>
-            </div>
           </div>
-        </form>
 
-        <div id="error-banner" class="error-banner hidden" role="alert"></div>
-      </div>
-    </section>
-
-    <!-- Debug Line -->
-    <div id="debug-line" class="debug-line hidden"></div>
-
-    <!-- Skeleton Loading Structure -->
-    <section id="skeleton-state" class="workspace-grid hidden" aria-label="Loading analysis">
-      <div class="skeleton-card">
-        <div class="skel skel-eyebrow"></div>
-        <div class="skel skel-title"></div>
-        <div class="skel skel-box" style="height: 180px"></div>
-        <div class="skel skel-line-short"></div>
-      </div>
-      <div class="skeleton-card">
-        <div class="skel skel-eyebrow"></div>
-        <div class="skel skel-title"></div>
-        <div class="skel skel-box"></div>
-        <div class="skel skel-box"></div>
-        <div class="skel skel-line"></div>
-        <div class="skel skel-line-short"></div>
-      </div>
-      <div class="skeleton-card">
-        <div class="skel skel-eyebrow"></div>
-        <div class="skel skel-title"></div>
-        <div class="skel skel-line"></div>
-        <div class="skel skel-box"></div>
-        <div class="skel skel-box"></div>
-        <div class="skel skel-line-short"></div>
-      </div>
-    </section>
-
-    <!-- Empty State -->
-    <section id="empty-state" class="empty-state">
-      <span class="eyebrow" style="display: block; margin-bottom: 8px">
-        Ready
-      </span>
-      <p style="margin: 0 auto; max-width: 540px; color: rgba(247, 245, 240, 0.78); font-size: 16px; line-height: 1.6">
-        Paste a client message above or click
-        <strong style="color: var(--accent)">Bakery website</strong> and hit
-        <strong style="color: var(--surface)">Analyze request</strong> to
-        preview the three-column brief.
-      </p>
-    </section>
-
-    <!-- Three-Column Split Workspace -->
-    <main id="results-grid" class="workspace-grid hidden">
-      <!-- Left Column (Pinned) -->
-      <div class="sticky-col">
-        <div class="cream-card">
-          <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px">
-            <div>
-              <span class="card-eyebrow">01 / Source</span>
-              <h3 class="card-title">Original Request</h3>
-            </div>
-            <div class="mono" style="font-size: 11px; color: rgba(20, 20, 19, 0.6); display: flex; gap: 10px">
-              <span class="legend-item"><span class="dot dot-green"></span>Confirmed</span>
-              <span class="legend-item"><span class="dot dot-yellow"></span>Unclear</span>
-            </div>
+          <div style="display: flex; align-items: center; gap: 10px">
+            <span id="mock-badge" class="pill-badge hidden">
+              <span class="pill-dot"></span>
+              Mock data
+            </span>
           </div>
-          <div id="highlighted-request" class="source-box"></div>
-          <p style="margin: 10px 0 0; font-size: 12px; color: rgba(20, 20, 19, 0.55)">
-            Click any item in the middle column to jump to its exact quote.
+        </header>
+
+        <!-- Scrollable Content -->
+        <div class="chat-scroll">
+          <!-- Welcome + 3D Prism (when no active analysis) -->
+          <section id="welcome-stage" class="welcome-stage">
+            <div class="prism-box">
+              <canvas id="hero-canvas" class="hero-canvas"></canvas>
+              <span class="stage-hint">Drag to rotate · 3D Scope Prism</span>
+            </div>
+
+            <h2 class="welcome-title">
+              Paste a client <span class="serif-italic">email, DM, or WhatsApp</span>.
+            </h2>
+            <p class="welcome-sub">
+              TARK separates confirmed requirements from vague words and missing
+              decisions—giving you an editable brief before you quote.
+            </p>
+
+            <div class="sample-row">
+              <button type="button" class="sample-chip" data-sample="bakery">
+                Bakery website
+              </button>
+              <button type="button" class="sample-chip" data-sample="portfolio">
+                Portfolio + No login
+              </button>
+              <button type="button" class="sample-chip" data-sample="contradiction">
+                Contradiction + Shop
+              </button>
+            </div>
+          </section>
+
+          <!-- Skeleton Loading Structure -->
+          <section id="skeleton-state" class="results-wrap hidden" aria-label="Loading analysis">
+            <div class="workspace-grid">
+              <div class="skeleton-card">
+                <div class="skel skel-eyebrow"></div>
+                <div class="skel skel-title"></div>
+                <div class="skel skel-box" style="height: 170px"></div>
+                <div class="skel skel-line" style="width: 70%"></div>
+              </div>
+              <div class="skeleton-card">
+                <div class="skel skel-eyebrow"></div>
+                <div class="skel skel-title"></div>
+                <div class="skel skel-box"></div>
+                <div class="skel skel-box"></div>
+                <div class="skel skel-line"></div>
+              </div>
+              <div class="skeleton-card">
+                <div class="skel skel-eyebrow"></div>
+                <div class="skel skel-title"></div>
+                <div class="skel skel-box"></div>
+                <div class="skel skel-box"></div>
+                <div class="skel skel-line" style="width: 65%"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Active 3-Column Brief Results -->
+          <section id="results-wrap" class="results-wrap hidden">
+            <div id="debug-line" class="debug-line"></div>
+
+            <div class="workspace-grid">
+              <!-- Column 1: Source Request -->
+              <div class="cream-card">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px">
+                  <div>
+                    <span class="card-eyebrow">01 / Source</span>
+                    <h3 class="card-title">Original Message</h3>
+                  </div>
+                  <div class="mono" style="font-size: 10.5px; color: rgba(20, 20, 19, 0.6); display: flex; gap: 8px">
+                    <span class="legend-item"><span class="dot dot-green"></span>Confirmed</span>
+                    <span class="legend-item"><span class="dot dot-yellow"></span>Unclear</span>
+                  </div>
+                </div>
+                <div id="highlighted-request" class="source-box"></div>
+              </div>
+
+              <!-- Column 2: Extracted Scope + Advice -->
+              <div style="display: flex; flex-direction: column; gap: 16px">
+                <div class="cream-card">
+                  <span class="card-eyebrow">02 / Analysis</span>
+                  <h3 class="card-title">Extracted Scope</h3>
+
+                  <div class="section-block">
+                    <h4 class="section-heading">
+                      <span class="legend-item"><span class="dot dot-green"></span> Confirmed</span>
+                      <span id="confirmed-count">0</span>
+                    </h4>
+                    <ul id="confirmed-list" class="item-list"></ul>
+                  </div>
+
+                  <div class="section-block">
+                    <h4 class="section-heading">
+                      <span class="legend-item"><span class="dot dot-yellow"></span> Unclear</span>
+                      <span id="unclear-count">0</span>
+                    </h4>
+                    <ul id="unclear-list" class="item-list"></ul>
+                  </div>
+
+                  <div class="section-block">
+                    <h4 class="section-heading">
+                      <span>Missing</span>
+                      <span id="missing-count">0</span>
+                    </h4>
+                    <ul id="missing-list" class="item-list"></ul>
+                  </div>
+                </div>
+
+                <div class="cream-card">
+                  <span class="card-eyebrow">AI Advice</span>
+                  <h3 class="card-title" style="font-size: 15.5px; margin-bottom: 12px">
+                    Suggestions, not client requirements
+                  </h3>
+                  <ul id="advice-list" class="item-list"></ul>
+                </div>
+              </div>
+
+              <!-- Column 3: Editable Brief -->
+              <div class="cream-card">
+                <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px">
+                  <div>
+                    <span class="card-eyebrow">03 / Output</span>
+                    <h3 class="card-title">Editable Brief</h3>
+                  </div>
+                  <div style="display: flex; gap: 6px">
+                    <button id="copy-brief-btn" type="button" class="btn-sm btn-dark">
+                      Copy Brief
+                    </button>
+                    <button id="copy-questions-btn" type="button" class="btn-sm btn-yellow">
+                      Copy Questions
+                    </button>
+                  </div>
+                </div>
+
+                <div class="section-block">
+                  <div class="section-heading">
+                    <span>Deliverables</span>
+                    <button id="add-deliverable-btn" type="button" class="add-link">+ Add</button>
+                  </div>
+                  <ul id="deliverables-list" class="item-list"></ul>
+                </div>
+
+                <div class="section-block">
+                  <div class="section-heading">
+                    <span>To be confirmed</span>
+                    <button id="add-tbc-btn" type="button" class="add-link">+ Add</button>
+                  </div>
+                  <ul id="tbc-list" class="item-list"></ul>
+                </div>
+
+                <div class="section-block" style="padding-top: 14px; border-top: 1px solid rgba(20, 20, 19, 0.1)">
+                  <div class="section-heading">
+                    <span>Questions (by tier)</span>
+                    <button id="add-question-btn" type="button" class="add-link">+ Add</button>
+                  </div>
+                  <ul id="questions-list" class="item-list"></ul>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- Bottom-Docked Composer -->
+        <div class="composer-dock">
+          <div id="error-toast" class="error-toast hidden" role="alert"></div>
+          <form id="analyze-form" class="composer-box">
+            <textarea
+              id="request-input"
+              class="composer-textarea"
+              rows="2"
+              placeholder="Paste a client email, Slack, or WhatsApp message..."
+            ></textarea>
+            <div class="composer-bar">
+              <div class="composer-meta">
+                <span id="char-counter">0 / 4,000</span>
+                <button
+                  id="clear-draft-btn"
+                  type="button"
+                  style="background: none; border: none; color: inherit; cursor: pointer; text-decoration: underline; padding: 0; font: inherit"
+                >
+                  Clear draft
+                </button>
+              </div>
+              <button id="analyze-btn" type="submit" class="send-btn">
+                Analyze
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                  <line x1="12" y1="19" x2="12" y2="5" />
+                  <polyline points="5 12 12 5 19 12" />
+                </svg>
+              </button>
+            </div>
+          </form>
+          <p class="privacy-foot">
+            Your text is sent to an AI provider. Remove names, passwords and private details.
           </p>
         </div>
       </div>
+    </div>
 
-      <!-- Middle Column -->
-      <div class="stack-col">
-        <div class="cream-card">
-          <span class="card-eyebrow">02 / Analysis</span>
-          <h3 class="card-title">Extracted Scope</h3>
-
-          <div class="section-block">
-            <h4 class="section-heading">
-              <span class="legend-item"><span class="dot dot-green"></span> Confirmed</span>
-              <span id="confirmed-count">0</span>
-            </h4>
-            <ul id="confirmed-list" class="item-list"></ul>
-          </div>
-
-          <div class="section-block">
-            <h4 class="section-heading">
-              <span class="legend-item"><span class="dot dot-yellow"></span> Unclear</span>
-              <span id="unclear-count">0</span>
-            </h4>
-            <ul id="unclear-list" class="item-list"></ul>
-          </div>
-
-          <div class="section-block">
-            <h4 class="section-heading">
-              <span class="legend-item"><span class="dot" style="background: rgba(20,20,19,0.4)"></span> Missing</span>
-              <span id="missing-count">0</span>
-            </h4>
-            <ul id="missing-list" class="item-list"></ul>
-          </div>
+    <!-- Settings Modal -->
+    <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="modal-card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px">
+          <h3 id="settings-title" class="card-title">Settings</h3>
+          <button id="close-settings-btn" type="button" class="remove-btn" aria-label="Close settings">×</button>
         </div>
 
-        <div class="cream-card">
-          <span class="card-eyebrow">AI Advice</span>
-          <h3 class="card-title" style="font-size: 17px; margin-bottom: 14px">
-            Suggestions, not client requirements
-          </h3>
-          <ul id="advice-list" class="item-list"></ul>
+        <div class="setting-row">
+          <div>
+            <strong style="font-size: 14px">Replay TARK typing intro</strong>
+            <div style="font-size: 12px; color: rgba(20, 20, 19, 0.6)">
+              Play the center-to-corner animation again
+            </div>
+          </div>
+          <button id="modal-replay-btn" type="button" class="btn-sm btn-dark">Replay</button>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <strong style="font-size: 14px">Clear all history</strong>
+            <div style="font-size: 12px; color: rgba(20, 20, 19, 0.6)">
+              Remove all saved briefs from localStorage
+            </div>
+          </div>
+          <button id="clear-history-btn" type="button" class="btn-sm btn-yellow">Clear all</button>
         </div>
       </div>
+    </div>
 
-      <!-- Right Column -->
-      <div>
-        <div class="cream-card">
-          <div class="brief-header">
-            <div>
-              <span class="card-eyebrow">03 / Output</span>
-              <h3 class="card-title">Editable Project Brief</h3>
-            </div>
-            <div class="brief-actions">
-              <button id="copy-brief-btn" type="button" class="btn btn-dark">
-                Copy Brief
-              </button>
-              <button id="copy-questions-btn" type="button" class="btn btn-primary">
-                Copy Questions
-              </button>
-            </div>
-          </div>
-
-          <div class="section-block">
-            <div class="section-heading">
-              <span>Deliverables</span>
-              <button id="add-deliverable-btn" type="button" class="add-link">
-                + Add
-              </button>
-            </div>
-            <ul id="deliverables-list" class="item-list"></ul>
-          </div>
-
-          <div class="section-block">
-            <div class="section-heading">
-              <span>To be confirmed</span>
-              <button id="add-tbc-btn" type="button" class="add-link">
-                + Add
-              </button>
-            </div>
-            <ul id="tbc-list" class="item-list"></ul>
-          </div>
-
-          <div class="section-block" style="padding-top: 16px; border-top: 1px solid rgba(20, 20, 19, 0.1)">
-            <div class="section-heading">
-              <span>Questions for Client (by tier)</span>
-              <button id="add-question-btn" type="button" class="add-link">
-                + Add
-              </button>
-            </div>
-            <ul id="questions-list" class="item-list"></ul>
-          </div>
-        </div>
-      </div>
-    </main>
-  </div>
-
-  <script type="module" src="./app.js"></script>
-</body>
-
+    <script type="module" src="./app.js"></script>
+  </body>
 </html>
