@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tark — Clear Project Briefs from Client Requests</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        }
+      }
+    </script>
+</head>
+
+<body>
+  <div class="grain-overlay" aria-hidden="true"></div>
+
+  <div class="container">
+    <!-- Header -->
+    <header class="site-header">
+      <div class="brand-group">
+        <h1 class="wordmark">Tark<span class="wordmark-dot">.</span></h1>
+        <span class="eyebrow">Pre-Quote Scope Clarifier</span>
+      </div>
+
+      <div class="header-actions">
+        <nav class="nav-links" aria-label="Primary">
+          <a href="#workspace">Workspace</a>
+          <a href="#samples">Samples</a>
+        </nav>
+        <span id="mock-badge" class="pill-badge hidden">
+          <span class="pill-dot"></span>
+          Mock data
+        </span>
+        <button id="header-clear-btn" type="button" class="btn btn-ghost hidden">
+          Clear draft
+        </button>
+      </div>
+    </header>
+
+    <!-- 3D Hero -->
+    <section class="hero" aria-label="Introduction">
+      <div class="hero-copy">
+        <span class="eyebrow">Frontend Prototype · 01 / HTML · CSS · JS</span>
+        <h2 class="hero-title">
+          One pasted request.<br />
+          <span class="serif-italic">Zero guesswork</span> before quoting.
+        </h2>
+        <p class="hero-sub">
+          Tark separates what a client actually stated from what is vague,
+          contradictory, or missing—turning messy messages into an editable
+          brief and tiered follow-up questions.
+        </p>
+        <div class="hero-cta-row">
+          <a href="#workspace" class="btn btn-primary" style="text-decoration: none">
+            Start with a request <span aria-hidden="true">→</span>
+          </a>
+          <button id="hero-bakery-btn" type="button" class="btn btn-ghost">
+            Load Bakery example
+          </button>
+        </div>
+        <div class="hero-legend">
+          <span class="legend-item">
+            <span class="dot dot-green"></span> Confirmed quote
+          </span>
+          <span class="legend-item">
+            <span class="dot dot-yellow"></span> Unclear / vague
+          </span>
+          <span class="legend-item">
+            <span class="dot dot-cream"></span> Missing decision
+          </span>
+        </div>
+      </div>
+
+      <div class="hero-stage">
+        <canvas id="hero-canvas" class="hero-canvas"></canvas>
+        <div class="stage-fallback">
+          Interactive 3D Scope Prism (WebGL unavailable in this browser).
+        </div>
+        <span class="stage-hint">Drag to rotate · Scroll to separate layers</span>
+      </div>
+    </section>
+
+    <!-- Input Composer -->
+    <section id="workspace" class="composer-section">
+      <div class="cream-card">
+        <div class="composer-top">
+          <div>
+            <span class="card-eyebrow">Paste Client Request</span>
+            <h3 class="card-title">
+              Paste an email, Slack message, or DM below
+            </h3>
+          </div>
+
+          <div id="samples" class="sample-pills">
+            <span class="card-eyebrow" style="margin: 0 4px 0 0">Samples:</span>
+            <button type="button" class="sample-btn" data-sample="bakery">
+              Bakery website
+            </button>
+            <button type="button" class="sample-btn" data-sample="portfolio">
+              Portfolio + exclusion
+            </button>
+            <button type="button" class="sample-btn" data-sample="contradiction">
+              Contradiction + shop
+            </button>
+          </div>
+        </div>
+
+        <p class="privacy-notice">
+          Your text is sent to an AI provider. Remove names, passwords and
+          private details.
+        </p>
+
+        <form id="analyze-form">
+          <textarea id="request-input" class="request-input" rows="4"
+            placeholder="Paste a client request here (up to 4,000 characters)..."></textarea>
+
+          <div class="composer-footer">
+            <span id="char-counter" class="char-counter">
+              0 / 4,000 characters
+            </span>
+
+            <div style="display: flex; align-items: center; gap: 10px">
+              <button id="clear-btn" type="button" class="btn btn-ghost-dark">
+                Clear draft
+              </button>
+              <button id="analyze-btn" type="submit" class="btn btn-primary">
+                Analyze request <span aria-hidden="true">→</span>
+              </button>
+            </div>
+          </div>
+        </form>
+
+        <div id="error-banner" class="error-banner hidden" role="alert"></div>
+      </div>
+    </section>
+
+    <!-- Debug Line -->
+    <div id="debug-line" class="debug-line hidden"></div>
+
+    <!-- Skeleton Loading Structure -->
+    <section id="skeleton-state" class="workspace-grid hidden" aria-label="Loading analysis">
+      <div class="skeleton-card">
+        <div class="skel skel-eyebrow"></div>
+        <div class="skel skel-title"></div>
+        <div class="skel skel-box" style="height: 180px"></div>
+        <div class="skel skel-line-short"></div>
+      </div>
+      <div class="skeleton-card">
+        <div class="skel skel-eyebrow"></div>
+        <div class="skel skel-title"></div>
+        <div class="skel skel-box"></div>
+        <div class="skel skel-box"></div>
+        <div class="skel skel-line"></div>
+        <div class="skel skel-line-short"></div>
+      </div>
+      <div class="skeleton-card">
+        <div class="skel skel-eyebrow"></div>
+        <div class="skel skel-title"></div>
+        <div class="skel skel-line"></div>
+        <div class="skel skel-box"></div>
+        <div class="skel skel-box"></div>
+        <div class="skel skel-line-short"></div>
+      </div>
+    </section>
+
+    <!-- Empty State -->
+    <section id="empty-state" class="empty-state">
+      <span class="eyebrow" style="display: block; margin-bottom: 8px">
+        Ready
+      </span>
+      <p style="margin: 0 auto; max-width: 540px; color: rgba(247, 245, 240, 0.78); font-size: 16px; line-height: 1.6">
+        Paste a client message above or click
+        <strong style="color: var(--accent)">Bakery website</strong> and hit
+        <strong style="color: var(--surface)">Analyze request</strong> to
+        preview the three-column brief.
+      </p>
+    </section>
+
+    <!-- Three-Column Split Workspace -->
+    <main id="results-grid" class="workspace-grid hidden">
+      <!-- Left Column (Pinned) -->
+      <div class="sticky-col">
+        <div class="cream-card">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px">
+            <div>
+              <span class="card-eyebrow">01 / Source</span>
+              <h3 class="card-title">Original Request</h3>
+            </div>
+            <div class="mono" style="font-size: 11px; color: rgba(20, 20, 19, 0.6); display: flex; gap: 10px">
+              <span class="legend-item"><span class="dot dot-green"></span>Confirmed</span>
+              <span class="legend-item"><span class="dot dot-yellow"></span>Unclear</span>
+            </div>
+          </div>
+          <div id="highlighted-request" class="source-box"></div>
+          <p style="margin: 10px 0 0; font-size: 12px; color: rgba(20, 20, 19, 0.55)">
+            Click any item in the middle column to jump to its exact quote.
+          </p>
+        </div>
+      </div>
+
+      <!-- Middle Column -->
+      <div class="stack-col">
+        <div class="cream-card">
+          <span class="card-eyebrow">02 / Analysis</span>
+          <h3 class="card-title">Extracted Scope</h3>
+
+          <div class="section-block">
+            <h4 class="section-heading">
+              <span class="legend-item"><span class="dot dot-green"></span> Confirmed</span>
+              <span id="confirmed-count">0</span>
+            </h4>
+            <ul id="confirmed-list" class="item-list"></ul>
+          </div>
+
+          <div class="section-block">
+            <h4 class="section-heading">
+              <span class="legend-item"><span class="dot dot-yellow"></span> Unclear</span>
+              <span id="unclear-count">0</span>
+            </h4>
+            <ul id="unclear-list" class="item-list"></ul>
+          </div>
+
+          <div class="section-block">
+            <h4 class="section-heading">
+              <span class="legend-item"><span class="dot" style="background: rgba(20,20,19,0.4)"></span> Missing</span>
+              <span id="missing-count">0</span>
+            </h4>
+            <ul id="missing-list" class="item-list"></ul>
+          </div>
+        </div>
+
+        <div class="cream-card">
+          <span class="card-eyebrow">AI Advice</span>
+          <h3 class="card-title" style="font-size: 17px; margin-bottom: 14px">
+            Suggestions, not client requirements
+          </h3>
+          <ul id="advice-list" class="item-list"></ul>
+        </div>
+      </div>
+
+      <!-- Right Column -->
+      <div>
+        <div class="cream-card">
+          <div class="brief-header">
+            <div>
+              <span class="card-eyebrow">03 / Output</span>
+              <h3 class="card-title">Editable Project Brief</h3>
+            </div>
+            <div class="brief-actions">
+              <button id="copy-brief-btn" type="button" class="btn btn-dark">
+                Copy Brief
+              </button>
+              <button id="copy-questions-btn" type="button" class="btn btn-primary">
+                Copy Questions
+              </button>
+            </div>
+          </div>
+
+          <div class="section-block">
+            <div class="section-heading">
+              <span>Deliverables</span>
+              <button id="add-deliverable-btn" type="button" class="add-link">
+                + Add
+              </button>
+            </div>
+            <ul id="deliverables-list" class="item-list"></ul>
+          </div>
+
+          <div class="section-block">
+            <div class="section-heading">
+              <span>To be confirmed</span>
+              <button id="add-tbc-btn" type="button" class="add-link">
+                + Add
+              </button>
+            </div>
+            <ul id="tbc-list" class="item-list"></ul>
+          </div>
+
+          <div class="section-block" style="padding-top: 16px; border-top: 1px solid rgba(20, 20, 19, 0.1)">
+            <div class="section-heading">
+              <span>Questions for Client (by tier)</span>
+              <button id="add-question-btn" type="button" class="add-link">
+                + Add
+              </button>
+            </div>
+            <ul id="questions-list" class="item-list"></ul>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+
+</html>
