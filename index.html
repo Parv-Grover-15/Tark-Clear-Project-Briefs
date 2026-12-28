@@ -11,21 +11,35 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="./styles.css" />
-    <script type="importmap">
-      {
-        "imports": {
-          "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
-        }
-      }
-    </script>
   </head>
   <body>
-    <!-- Opening Typing Splash -> Docks to Top-Left Corner -->
+    <!-- Opening Logo (T -> Tick) + TARK Typing Splash -> Docks Top-Left -->
     <div id="intro-backdrop" class="intro-backdrop" aria-hidden="true"></div>
-    <h1 id="intro-wordmark" class="intro-wordmark">
-      <span id="typed-tark"></span><span class="dot-accent" id="typed-dot"></span><span class="intro-cursor" aria-hidden="true"></span>
-    </h1>
+    <div id="intro-lockup" class="intro-lockup">
+      <svg
+        class="intro-logo-svg"
+        viewBox="0 0 256 256"
+        xmlns="http://www.w3.org/2000/svg"
+        aria-label="TARK logo"
+      >
+        <!-- T part of the logo -->
+        <path
+          id="logo-t"
+          class="logo-t"
+          d="M32 40 H224 V80 H148 V150 L128 170 L108 150 V80 H32 Z"
+        />
+        <!-- Check / Tick line below the T -->
+        <path
+          id="logo-tick"
+          class="logo-tick"
+          d="M108 166 L148 150 L164 166 L212 118 L240 146 L164 222 Z"
+        />
+      </svg>
+
+      <h1 class="intro-wordmark">
+        <span id="typed-tark"></span><span class="intro-cursor" aria-hidden="true"></span>
+      </h1>
+    </div>
 
     <div id="app-shell" class="app-shell">
       <!-- Left Sidebar (History + New Message + Settings) -->
@@ -106,12 +120,23 @@
 
         <!-- Scrollable Content -->
         <div class="chat-scroll">
-          <!-- Welcome + 3D Prism (when no active analysis) -->
+          <!-- Clean Welcome (No 3D boxes) -->
           <section id="welcome-stage" class="welcome-stage">
-            <div class="prism-box">
-              <canvas id="hero-canvas" class="hero-canvas"></canvas>
-              <span class="stage-hint">Drag to rotate · 3D Scope Prism</span>
-            </div>
+            <svg
+              class="welcome-mark"
+              viewBox="0 0 256 256"
+              xmlns="http://www.w3.org/2000/svg"
+              aria-hidden="true"
+            >
+              <path
+                fill="#f7f5f0"
+                d="M32 40 H224 V80 H148 V150 L128 170 L108 150 V80 H32 Z"
+              />
+              <path
+                fill="#f5c542"
+                d="M108 166 L148 150 L164 166 L212 118 L240 146 L164 222 Z"
+              />
+            </svg>
 
             <h2 class="welcome-title">
               Paste a client <span class="serif-italic">email, DM, or WhatsApp</span>.

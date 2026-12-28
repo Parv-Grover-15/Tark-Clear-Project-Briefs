@@ -1,5 +1,3 @@
-import { initHeroScene } from "./scene.js";
-
 const MAX_CHARS = 4000;
 const STORAGE_KEY = "tark:chat:v1";
 
@@ -162,9 +160,10 @@ function buildPreviewForCustomText(text) {
 
 // DOM Elements
 const introBackdrop = document.getElementById("intro-backdrop");
-const introWordmark = document.getElementById("intro-wordmark");
+const introLockup = document.getElementById("intro-lockup");
+const logoT = document.getElementById("logo-t");
+const logoTick = document.getElementById("logo-tick");
 const typedTark = document.getElementById("typed-tark");
-const typedDot = document.getElementById("typed-dot");
 const appShell = document.getElementById("app-shell");
 
 const sidebar = document.getElementById("sidebar");
@@ -186,7 +185,6 @@ const skeletonState = document.getElementById("skeleton-state");
 const resultsWrap = document.getElementById("results-wrap");
 const debugLine = document.getElementById("debug-line");
 
-const heroCanvas = document.getElementById("hero-canvas");
 const requestInput = document.getElementById("request-input");
 const charCounter = document.getElementById("char-counter");
 const clearDraftBtn = document.getElementById("clear-draft-btn");
@@ -215,12 +213,10 @@ const addQuestionBtn = document.getElementById("add-question-btn");
 // App State
 let state = {
   draftText: "",
-  sessions: [], // { id, title, createdAt, text, analysis, deliverables, toBeConfirmed, questions }
+  sessions: [],
   activeSessionId: null,
   activeHighlightId: null,
 };
-
-let heroScene = null;
 
 function saveState() {
   try {
@@ -253,42 +249,59 @@ function getActiveSession() {
 }
 
 // =========================================================
-// Opening Typing Animation: TARK in center -> dock top-left
+// Intro Sequence:
+// 1. T appears -> 2. Tick draws below T -> 3. TARK types ->
+// 4. Both logo + TARK glide smoothly to top-left corner
 // =========================================================
 function playIntroAnimation() {
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  introWordmark.classList.remove("is-docked");
+  introLockup.classList.remove("is-docked");
   introBackdrop.classList.remove("is-hidden");
+  logoT.classList.remove("is-visible");
+  logoTick.classList.remove("is-visible");
   appShell.classList.remove("is-ready");
   typedTark.textContent = "";
-  typedDot.textContent = "";
 
   if (reduced) {
+    logoT.classList.add("is-visible");
+    logoTick.classList.add("is-visible");
     typedTark.textContent = "TARK";
-    typedDot.textContent = ".";
-    introWordmark.classList.add("is-docked");
+    introLockup.classList.add("is-docked");
     introBackdrop.classList.add("is-hidden");
     appShell.classList.add("is-ready");
     return;
   }
 
+  // Step 1: Show 'T'
+  setTimeout(() => {
+    logoT.classList.add("is-visible");
+  }, 150);
+
+  // Step 2: Draw tick below 'T'
+  setTimeout(() => {
+    logoTick.classList.add("is-visible");
+  }, 480);
+
+  // Step 3: Type 'TARK'
   const word = "TARK";
   let idx = 0;
-  const typeNext = () => {
-    if (idx < word.length) {
-      typedTark.textContent += word[idx];
-      idx++;
-      setTimeout(typeNext, 130);
-    } else {
-      typedDot.textContent = ".";
-      setTimeout(() => {
-        introWordmark.classList.add("is-docked");
-        introBackdrop.classList.add("is-hidden");
-        appShell.classList.add("is-ready");
-      }, 280);
-    }
-  };
-  setTimeout(typeNext, 220);
+  setTimeout(() => {
+    const typeNext = () => {
+      if (idx < word.length) {
+        typedTark.textContent += word[idx];
+        idx++;
+        setTimeout(typeNext, 115);
+      } else {
+        // Step 4: Glide both logo & TARK to top-left
+        setTimeout(() => {
+          introLockup.classList.add("is-docked");
+          introBackdrop.classList.add("is-hidden");
+          appShell.classList.add("is-ready");
+        }, 280);
+      }
+    };
+    typeNext();
+  }, 880);
 }
 
 function escapeHtml(str) {
@@ -516,7 +529,6 @@ function runAnalysis(text) {
   resultsWrap.classList.add("hidden");
   skeletonState.classList.remove("hidden");
   analyzeBtn.disabled = true;
-  heroScene?.pulse();
 
   setTimeout(() => {
     const matchedSample = Object.values(SAMPLES).find(
@@ -574,7 +586,7 @@ function toggleSidebar(collapse) {
   } else {
     sidebar.classList.toggle("is-collapsed", collapse);
     openSidebarBtn.classList.toggle("hidden", !collapse);
-    introWordmark.style.opacity = collapse ? "0" : "1";
+    introLockup.style.opacity = collapse ? "0" : "1";
   }
 }
 
@@ -777,6 +789,3 @@ copyQuestionsBtn.addEventListener("click", async () => {
 loadState();
 renderWorkspace();
 playIntroAnimation();
-initHeroScene(heroCanvas).then((sceneApi) => {
-  heroScene = sceneApi;
-});
