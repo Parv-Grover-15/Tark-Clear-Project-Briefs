@@ -185,8 +185,7 @@ const skeletonState = document.getElementById("skeleton-state");
 const pipelineBar = document.getElementById("pipeline-bar");
 const pipelineStepsEl = document.getElementById("pipeline-steps");
 const resultsWrap = document.getElementById("results-wrap");
-const debugLine = document.getElementById("debug-line");
-const summaryStrip = document.getElementById("summary-strip");
+const resultTimingFoot = document.getElementById("result-timing-foot");
 
 const requestInput = document.getElementById("request-input");
 const charCounter = document.getElementById("char-counter");
@@ -558,51 +557,10 @@ function renderWorkspace() {
   welcomeStage.classList.add("hidden");
   resultsWrap.classList.remove("hidden");
 
-  const meta = session.analysis.meta || {};
-  const checklistsText = (meta.checklists || []).join(", ") || "general";
-  const ragText = (meta.ragDocs || []).join(", ");
-  const timings = meta.timings;
-  const timingChip = timings
-    ? `<span class="meta-chip">Time: <strong>${(timings.totalMs / 1000).toFixed(2)}s</strong> (Route ${timings.routingMs}ms · RAG ${timings.ragMs || 0}ms · AI ${timings.aiMs}ms · Verify ${timings.verificationMs}ms)</span>`
+  const timings = session.analysis.meta?.timings;
+  resultTimingFoot.textContent = timings
+    ? `Processed in ${(timings.totalMs / 1000).toFixed(2)}s (Route ${timings.routingMs}ms · RAG ${timings.ragMs || 0}ms · AI ${timings.aiMs}ms · Verify ${timings.verificationMs}ms)`
     : "";
-  const ragChip = ragText
-    ? `<span class="meta-chip">RAG: <strong>${escapeHtml(ragText)}</strong></span>`
-    : "";
-  const failoverChip = meta.failoverFrom
-    ? `<span class="meta-chip">Failover: <strong>${escapeHtml(meta.failoverFrom)} → ${escapeHtml(meta.provider)}</strong></span>`
-    : "";
-  debugLine.innerHTML = `
-    <span class="meta-chip">Model: <strong>${escapeHtml(meta.model || "auto")}</strong></span>
-    <span class="meta-chip">Routing: <strong>${escapeHtml(meta.routerReason || "standard")}</strong></span>
-    <span class="meta-chip">Checklists: <strong>${escapeHtml(checklistsText)}</strong></span>
-    ${ragChip}
-    ${failoverChip}
-    ${timingChip}
-  `;
-
-  const confirmedCount = (session.analysis.confirmed || []).length;
-  const unclearCount = (session.analysis.unclear || []).length;
-  const missingCount = (session.analysis.missing || []).length;
-  const questionCount = (session.questions || []).length;
-
-  summaryStrip.innerHTML = `
-    <div class="summary-stat is-green">
-      <span class="summary-stat-val">${confirmedCount}</span>
-      <span class="summary-stat-label">Confirmed requirements</span>
-    </div>
-    <div class="summary-stat is-blue">
-      <span class="summary-stat-val">${unclearCount}</span>
-      <span class="summary-stat-label">Items needing clarity</span>
-    </div>
-    <div class="summary-stat">
-      <span class="summary-stat-val">${missingCount}</span>
-      <span class="summary-stat-label">Missing project details</span>
-    </div>
-    <div class="summary-stat">
-      <span class="summary-stat-val">${questionCount}</span>
-      <span class="summary-stat-label">Ready-to-send questions</span>
-    </div>
-  `;
 
   renderHighlightedRequest(session);
   renderExtractedScope(session);
