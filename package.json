@@ -1,0 +1,11 @@
+{
+  "name": "tark-clear-project-briefs",
+  "version": "1.0.0",
+  "description": "TARK turns vague client requests into clear, editable project briefs.",
+  "type": "module",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js"
+  }
+}

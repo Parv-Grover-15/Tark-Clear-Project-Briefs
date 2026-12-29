@@ -513,7 +513,21 @@ function renderWorkspace() {
   renderEditableBrief(session);
 }
 
-function runAnalysis(text) {
+async function fetchBackendAnalysis(text) {
+  const response = await fetch("/api/analyze", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+  });
+
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(payload.error || `Request failed (${response.status})`);
+  }
+  return payload;
+}
+
+async function runAnalysis(text) {
   showError("");
   const trimmed = text.trim();
   if (!trimmed) {
@@ -530,13 +544,24 @@ function runAnalysis(text) {
   skeletonState.classList.remove("hidden");
   analyzeBtn.disabled = true;
 
-  setTimeout(() => {
-    const matchedSample = Object.values(SAMPLES).find(
-      (s) => s.text.trim() === trimmed
-    );
-    const data = matchedSample
-      ? structuredClone(matchedSample.data)
-      : buildPreviewForCustomText(text);
+  try {
+    let data;
+    try {
+      data = await fetchBackendAnalysis(text);
+    } catch (err) {
+      // Fallback to local preview only if backend is unreachable (e.g., file:// mode)
+      const isNetworkError =
+        err instanceof TypeError || /failed to fetch|network/i.test(err.message);
+      if (!isNetworkError) {
+        throw err;
+      }
+      const matchedSample = Object.values(SAMPLES).find(
+        (s) => s.text.trim() === trimmed
+      );
+      data = matchedSample
+        ? structuredClone(matchedSample.data)
+        : buildPreviewForCustomText(text);
+    }
 
     const shortTitle =
       trimmed.replace(/^(hi!|hello!|hey!?)\s*/i, "").slice(0, 36) +
@@ -572,11 +597,15 @@ function runAnalysis(text) {
     state.activeHighlightId = null;
     state.draftText = "";
 
-    skeletonState.classList.add("hidden");
-    analyzeBtn.disabled = false;
     saveState();
     renderWorkspace();
-  }, 700);
+  } catch (err) {
+    showError(err.message || "Unable to analyze request.");
+    renderWorkspace();
+  } finally {
+    skeletonState.classList.add("hidden");
+    analyzeBtn.disabled = false;
+  }
 }
 
 // Sidebar & Modal Controls
