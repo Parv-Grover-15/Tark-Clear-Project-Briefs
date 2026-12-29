@@ -206,6 +206,20 @@ function buildHeuristicAnalysis(text, route, retrieved = []) {
   };
 }
 
+function extractJsonObject(rawText) {
+  const cleaned = String(rawText || "")
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+  const firstBrace = cleaned.indexOf("{");
+  const lastBrace = cleaned.lastIndexOf("}");
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
+  }
+  return JSON.parse(cleaned);
+}
+
 async function callGemini(text, route, ragBlock, ragIds, apiKey) {
   const model =
     route.tier === "fast"
@@ -249,7 +263,7 @@ async function callGemini(text, route, ragBlock, ragIds, apiKey) {
     throw new Error("Gemini API returned empty content.");
   }
 
-  const parsed = JSON.parse(rawContent);
+  const parsed = extractJsonObject(rawContent);
   parsed.meta = {
     mockMode: false,
     provider: "gemini",
@@ -300,7 +314,7 @@ async function callGroq(text, route, ragBlock, ragIds, apiKey) {
     throw new Error("Groq API returned empty content.");
   }
 
-  const parsed = JSON.parse(rawContent);
+  const parsed = extractJsonObject(rawContent);
   parsed.meta = {
     mockMode: false,
     provider: "groq",

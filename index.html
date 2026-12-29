@@ -79,6 +79,12 @@
             </svg>
             Replay TARK intro
           </button>
+          <button id="open-legal-btn" type="button" class="sidebar-footer-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+            </svg>
+            Privacy &amp; Legal
+          </button>
           <button id="open-settings-btn" type="button" class="sidebar-footer-btn">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="12" cy="12" r="3" />
@@ -298,6 +304,12 @@
                         <button id="copy-brief-btn" type="button" class="btn-sm btn-dark">
                           Copy Brief
                         </button>
+                        <button id="copy-md-btn" type="button" class="btn-sm btn-outline">
+                          Markdown
+                        </button>
+                        <button id="copy-wa-btn" type="button" class="btn-sm btn-outline">
+                          WhatsApp
+                        </button>
                         <button id="copy-questions-btn" type="button" class="btn-sm btn-blue">
                           Copy Questions
                         </button>
@@ -345,7 +357,10 @@
             </div>
           </form>
           <p class="privacy-foot">
-            Your text is sent to an AI provider. Remove names, passwords and private details.
+            Your text is sent to an AI provider. Remove names, passwords &amp; private details.
+            <button type="button" class="legal-inline-link" data-open-legal="privacy">Privacy Policy</button> ·
+            <button type="button" class="legal-inline-link" data-open-legal="cookies">Cookies &amp; Storage</button> ·
+            <button type="button" class="legal-inline-link" data-open-legal="terms">Terms</button>
           </p>
         </div>
       </div>
@@ -361,12 +376,32 @@
 
         <div class="setting-row">
           <div>
+            <strong style="font-size: 14px">Backend AI Pipeline</strong>
+            <div id="backend-status-text" style="font-size: 12px; color: rgba(20, 20, 19, 0.6)">
+              Checking backend status...
+            </div>
+          </div>
+          <span id="backend-status-pill" class="badge-tier">Checking</span>
+        </div>
+
+        <div class="setting-row">
+          <div>
             <strong style="font-size: 14px">Replay TARK typing intro</strong>
             <div style="font-size: 12px; color: rgba(20, 20, 19, 0.6)">
               Play the center-to-corner animation again
             </div>
           </div>
           <button id="modal-replay-btn" type="button" class="btn-sm btn-dark">Replay</button>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <strong style="font-size: 14px">Backend AI Pipeline</strong>
+            <div id="backend-status-text" style="font-size: 12px; color: rgba(20, 20, 19, 0.6)">
+              Checking backend status...
+            </div>
+          </div>
+          <span id="backend-status-pill" class="badge-tier">Checking</span>
         </div>
 
         <div class="setting-row">
@@ -378,6 +413,55 @@
           </div>
           <button id="clear-history-btn" type="button" class="btn-sm btn-blue">Clear all</button>
         </div>
+      </div>
+    </div>
+
+    <!-- Legal & Privacy Modal -->
+    <div id="legal-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="legal-title">
+      <div class="modal-card modal-card-wide">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px">
+          <h3 id="legal-title" class="card-title">Privacy, Cookies &amp; Terms</h3>
+          <button id="close-legal-btn" type="button" class="remove-btn" aria-label="Close legal modal">×</button>
+        </div>
+
+        <div class="legal-tabs" role="tablist">
+          <button type="button" class="legal-tab is-active" data-legal-tab="privacy">Privacy Policy</button>
+          <button type="button" class="legal-tab" data-legal-tab="cookies">Cookies &amp; Storage</button>
+          <button type="button" class="legal-tab" data-legal-tab="terms">Terms &amp; AI Disclosure</button>
+        </div>
+
+        <div id="legal-panel-privacy" class="legal-panel">
+          <p><strong>What data TARK processes:</strong> When you click Analyze or Ask AI, the message you enter is sent to the TARK Node.js backend and forwarded to the configured AI provider (Google Gemini or Groq) solely to generate your project brief and follow-up answers.</p>
+          <p><strong>No server-side database:</strong> TARK does not require an account, does not sell or share your data with advertisers, and does not store your client messages in a server-side database.</p>
+          <p><strong>Your responsibility:</strong> Do not paste passwords, API keys, payment card numbers, or sensitive personally identifiable information (PII) into client messages.</p>
+        </div>
+
+        <div id="legal-panel-cookies" class="legal-panel hidden">
+          <p><strong>Zero tracking cookies:</strong> TARK does not set any advertising, analytics, or third-party tracking cookies.</p>
+          <p><strong>Essential local storage only:</strong> TARK uses your browser's <code>localStorage</code> (<code>tark:chat:v1</code> and <code>tark:legal-ack:v1</code>) strictly to save your session drafts, brief history, and notice preferences locally on your device.</p>
+          <p><strong>How to clear:</strong> You can delete all locally saved briefs anytime via <strong>Settings → Clear all history</strong> or by clearing your browser site data.</p>
+        </div>
+
+        <div id="legal-panel-terms" class="legal-panel hidden">
+          <p><strong>AI-assisted scoping tool:</strong> TARK is built by Team StartSyntax to help freelancers and teams turn unstructured client requests into structured, editable briefs.</p>
+          <p><strong>Human-in-the-loop review:</strong> While TARK verifies that cited quotes exist in your pasted message, AI interpretations, advice, and questions are suggestions—not legal, financial, or binding contractual advice. Always review deliverables and terms before sending quotes to clients.</p>
+          <p><strong>Open-source &amp; third-party APIs:</strong> Powered by Node.js, Google Fonts, Google Gemini API, and Groq API.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Non-blocking Essential Storage / Cookie Notice -->
+    <div id="cookie-banner" class="cookie-banner hidden" role="region" aria-label="Cookie and storage notice">
+      <div class="cookie-banner-text">
+        <strong>Privacy &amp; Storage:</strong> TARK uses zero tracking cookies and only essential <code>localStorage</code> for your drafts.
+      </div>
+      <div class="cookie-banner-actions">
+        <button id="cookie-details-btn" type="button" class="btn-sm btn-outline" style="color: #ffffff; border-color: rgba(255,255,255,0.28)">
+          Details
+        </button>
+        <button id="cookie-accept-btn" type="button" class="btn-sm btn-blue">
+          Got it
+        </button>
       </div>
     </div>
 

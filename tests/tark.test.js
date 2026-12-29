@@ -2,9 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { verifyAnalysisQuotes } from "../server/verifier.js";
 import { routeRequest } from "../server/router.js";
+import { retrieveRagContext } from "../server/rag.js";
 import { analyzeRequest } from "../server/analyzer.js";
+import { handleFollowUpChat } from "../server/chat.js";
+import { createAppServer } from "../server/index.js";
 
-test("Quote Verifier drops invented or paraphrased quotes before Confirmed/Unclear", () => {
+test("1. Quote Verifier drops invented or paraphrased quotes before Confirmed/Unclear", () => {
   const original = "Hi! We need a menu page and contact form for our bakery.";
   const raw = {
     confirmed: [
@@ -26,7 +29,7 @@ test("Quote Verifier drops invented or paraphrased quotes before Confirmed/Uncle
   assert.equal(verified.unclear.length, 0);
 });
 
-test("Adversarial Fixture 1: Negation ('No login needed') is marked excluded, not requested", async () => {
+test("2. Adversarial Fixture: Negation ('No login needed') is marked excluded, not requested", async () => {
   const msg = "We need a portfolio site with 5 case studies. No login needed. Budget is $3,500.";
   const result = await analyzeRequest(msg);
   const loginItem = result.confirmed.find((c) => /login/i.test(c.label));
@@ -34,7 +37,7 @@ test("Adversarial Fixture 1: Negation ('No login needed') is marked excluded, no
   assert.equal(loginItem.polarity, "excluded");
 });
 
-test("Adversarial Fixture 2: Contradictory constraints ('3 pages' + 'add a blog and shop') surface as Unclear", async () => {
+test("3. Adversarial Fixture: Contradictory constraints ('3 pages' + 'add a blog and shop') surface as Unclear", async () => {
   const msg = "We want a simple 3 pages website for our coffee roastery, but also add a blog and shop with Stripe checkout.";
   const result = await analyzeRequest(msg);
   const contradiction = result.unclear.find((u) => /contradiction/i.test(u.label));
@@ -42,7 +45,7 @@ test("Adversarial Fixture 2: Contradictory constraints ('3 pages' + 'add a blog 
   assert.ok(contradiction.quotes.length >= 2);
 });
 
-test("Adversarial Fixture 3: Ultra-short vague message ('Build a modern website quickly') flags vague terms & missing details", async () => {
+test("4. Adversarial Fixture: Ultra-short vague message ('Build a modern website quickly') flags vague terms & missing details", async () => {
   const msg = "Build a modern website quickly.";
   const route = routeRequest(msg);
   assert.equal(route.tier, "fast");
@@ -52,4 +55,90 @@ test("Adversarial Fixture 3: Ultra-short vague message ('Build a modern website 
   assert.ok(result.unclear.some((u) => /quickly/i.test(u.label)));
   assert.ok(result.missing.some((m) => /budget/i.test(m.label)));
   assert.ok(result.missing.some((m) => /launch date|deadline/i.test(m.label)));
+});
+
+test("5. RAG Retriever selects domain-accurate playbooks for mobile & booking requests", () => {
+  const mobileDocs = retrieveRagContext("Build an iOS and Android mobile app with push notifications", [], 2);
+  assert.equal(mobileDocs[0].doc.id, "mobile-app");
+
+  const bookingDocs = retrieveRagContext("Need a salon appointment booking calendar with reminders", ["booking"], 2);
+  assert.equal(bookingDocs[0].doc.id, "booking");
+});
+
+test("6. Follow-up Chat answers 'why unclear?' grounded in the analyzed brief", async () => {
+  const text = "Build a modern website quickly.";
+  const analysis = await analyzeRequest(text);
+  const chatRes = await handleFollowUpChat({
+    question: "Why were those terms marked unclear?",
+    sessionContext: { text, analysis },
+    messages: [],
+  });
+  assert.ok(chatRes.reply.toLowerCase().includes("unclear"));
+  assert.ok(chatRes.reply.toLowerCase().includes("modern"));
+});
+
+test("7. HTTP API integration: /api/health, /api/analyze, and /api/chat return 200 with valid payloads", async () => {
+  const server = createAppServer();
+  await new Promise((resolve) => server.listen(0, resolve));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    const healthRes = await fetch(`${base}/api/health`);
+    assert.equal(healthRes.status, 200);
+    const health = await healthRes.json();
+    assert.equal(health.ok, true);
+
+    const analyzeRes = await fetch(`${base}/api/analyze`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "Need a bakery website with menu page and contact form." }),
+    });
+    assert.equal(analyzeRes.status, 200);
+    const analysis = await analyzeRes.json();
+    assert.ok(analysis.meta.timings.totalMs >= 1);
+
+    const chatRes = await fetch(`${base}/api/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        question: "What is missing?",
+        sessionContext: { text: "Need a bakery website.", analysis },
+        messages: [],
+      }),
+    });
+    assert.equal(chatRes.status, 200);
+    const chat = await chatRes.json();
+    assert.ok(chat.reply.length > 10);
+  } finally {
+    server.close();
+  }
+});
+
+test("8. Security & validation: rejects empty/oversized input (400) and blocks server source access (403)", async () => {
+  const server = createAppServer();
+  await new Promise((resolve) => server.listen(0, resolve));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    const emptyRes = await fetch(`${base}/api/analyze`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "   " }),
+    });
+    assert.equal(emptyRes.status, 400);
+
+    const tooLongRes = await fetch(`${base}/api/analyze`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "x".repeat(4001) }),
+    });
+    assert.equal(tooLongRes.status, 400);
+
+    const blockedRes = await fetch(`${base}/server/index.js`);
+    assert.equal(blockedRes.status, 403);
+  } finally {
+    server.close();
+  }
 });

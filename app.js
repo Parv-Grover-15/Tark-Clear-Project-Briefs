@@ -209,8 +209,18 @@ const missingCountEl = document.getElementById("missing-count");
 const questionsListEl = document.getElementById("questions-list");
 const chatThreadEl = document.getElementById("chat-thread");
 const copyBriefBtn = document.getElementById("copy-brief-btn");
+const copyMdBtn = document.getElementById("copy-md-btn");
+const copyWaBtn = document.getElementById("copy-wa-btn");
 const copyQuestionsBtn = document.getElementById("copy-questions-btn");
 const addQuestionBtn = document.getElementById("add-question-btn");
+const backendStatusText = document.getElementById("backend-status-text");
+const backendStatusPill = document.getElementById("backend-status-pill");
+const openLegalBtn = document.getElementById("open-legal-btn");
+const legalModal = document.getElementById("legal-modal");
+const closeLegalBtn = document.getElementById("close-legal-btn");
+const cookieBanner = document.getElementById("cookie-banner");
+const cookieAcceptBtn = document.getElementById("cookie-accept-btn");
+const cookieDetailsBtn = document.getElementById("cookie-details-btn");
 
 // App State
 let state = {
@@ -426,16 +436,24 @@ function renderExtractedScope(session) {
   confirmedListEl.innerHTML = confirmed.length
     ? confirmed
         .map(
-          (item) => `
+          (item) => {
+            const checked = item.checked !== false;
+            return `
       <li>
-        <button type="button" class="scope-item ${state.activeHighlightId === item.id ? "is-active" : ""}" data-select-id="${item.id}">
-          <div class="scope-item-row">
-            <span class="scope-label">${escapeHtml(item.label)}</span>
-            ${item.polarity === "excluded" ? '<span class="badge-dark">Out of scope</span>' : ""}
+        <div class="scope-item ${state.activeHighlightId === item.id ? "is-active" : ""} ${!checked ? "is-unchecked" : ""}" data-select-id="${item.id}">
+          <div class="scope-check-row">
+            <input type="checkbox" class="scope-check" data-toggle-confirmed="${item.id}" ${checked ? "checked" : ""} aria-label="Include in brief" />
+            <div style="flex: 1; min-width: 0">
+              <div class="scope-item-row">
+                <span class="scope-label">${escapeHtml(item.label)}</span>
+                ${item.polarity === "excluded" ? '<span class="badge-dark">Out of scope</span>' : ""}
+              </div>
+              <p class="scope-quote">&ldquo;${escapeHtml(item.quote)}&rdquo;</p>
+            </div>
           </div>
-          <p class="scope-quote">&ldquo;${escapeHtml(item.quote)}&rdquo;</p>
-        </button>
-      </li>`
+        </div>
+      </li>`;
+          }
         )
         .join("")
     : `<li class="scope-item" style="cursor:default;opacity:0.65">No confirmed items detected yet.</li>`;
@@ -941,6 +959,20 @@ document.addEventListener("click", (e) => {
     return;
   }
 
+  const toggleCheck = e.target.closest("[data-toggle-confirmed]");
+  if (toggleCheck) {
+    e.stopPropagation();
+    const session = getActiveSession();
+    if (!session) return;
+    const id = toggleCheck.getAttribute("data-toggle-confirmed");
+    session.analysis.confirmed = (session.analysis.confirmed || []).map((c) =>
+      c.id === id ? { ...c, checked: toggleCheck.checked } : c
+    );
+    saveState();
+    renderExtractedScope(session);
+    return;
+  }
+
   const selectBtn = e.target.closest("[data-select-id], mark[data-id]");
   if (selectBtn) {
     const session = getActiveSession();
@@ -989,7 +1021,7 @@ addQuestionBtn.addEventListener("click", () => {
 copyBriefBtn.addEventListener("click", async () => {
   const session = getActiveSession();
   if (!session) return;
-  const confirmed = session.analysis?.confirmed || [];
+  const confirmed = (session.analysis?.confirmed || []).filter((c) => c.checked !== false);
   const unclear = session.analysis?.unclear || [];
   const missing = session.analysis?.missing || [];
   const lines = [
@@ -1013,6 +1045,80 @@ copyBriefBtn.addEventListener("click", async () => {
   setTimeout(() => (copyBriefBtn.textContent = "Copy Brief"), 1600);
 });
 
+copyMdBtn.addEventListener("click", async () => {
+  const session = getActiveSession();
+  if (!session) return;
+  const confirmed = session.analysis?.confirmed || [];
+  const unclear = session.analysis?.unclear || [];
+  const missing = session.analysis?.missing || [];
+  const sortedQ = [...session.questions].sort((a, b) => a.tier - b.tier);
+  const lines = [
+    `# Project Brief: ${session.title}`,
+    "",
+    "## Confirmed Scope",
+    ...(confirmed.length
+      ? confirmed.map((c) => `- [${c.checked !== false ? "x" : " "}] ${c.label}${c.polarity === "excluded" ? " *(Out of scope)*" : ""} — "${c.quote}"`)
+      : ["- [ ] None confirmed yet"]),
+    "",
+    "## Needs Clarity",
+    ...(unclear.length
+      ? unclear.map((u) => `- [ ] **${u.label}**: ${u.why}`)
+      : ["- None"]),
+    "",
+    "## Missing Details",
+    ...(missing.length
+      ? missing.map((m) => `- [ ] [P${m.tier}] ${m.label}`)
+      : ["- None"]),
+    "",
+    "## Client Questions",
+    ...(sortedQ.length
+      ? sortedQ.map((q, i) => `${i + 1}. **[${tierLabel(q.tier, true)}]** ${q.text}`)
+      : ["No open questions."]),
+  ];
+  await navigator.clipboard.writeText(lines.join("\n"));
+  copyMdBtn.textContent = "Copied!";
+  setTimeout(() => (copyMdBtn.textContent = "Markdown"), 1600);
+});
+
+copyWaBtn.addEventListener("click", async () => {
+  const session = getActiveSession();
+  if (!session) return;
+  const confirmed = (session.analysis?.confirmed || []).filter((c) => c.checked !== false);
+  const sortedQ = [...session.questions].sort((a, b) => a.tier - b.tier);
+  const lines = [
+    "Hi! Thanks for sharing your project details. Here is a quick summary of what we have so far:",
+    "",
+    "*Confirmed:*",
+    ...(confirmed.length
+      ? confirmed.map((c) => `• ${c.label}${c.polarity === "excluded" ? " (Excluded)" : ""}`)
+      : ["• To be finalized"]),
+    "",
+    "*Quick Questions Before Quoting:*",
+    ...(sortedQ.length
+      ? sortedQ.map((q, i) => `${i + 1}. ${q.text}`)
+      : ["No open questions."]),
+  ];
+  await navigator.clipboard.writeText(lines.join("\n"));
+  copyWaBtn.textContent = "Copied!";
+  setTimeout(() => (copyWaBtn.textContent = "WhatsApp"), 1600);
+});
+
+async function checkBackendHealth() {
+  if (!backendStatusText || !backendStatusPill) return;
+  try {
+    const res = await fetch("/api/health");
+    if (!res.ok) throw new Error("Offline");
+    const data = await res.json();
+    backendStatusText.textContent = data.aiConfigured
+      ? `Primary: ${data.primaryProvider} · Fallback: ${data.fallbackProvider}`
+      : "No API key set — running RAG-assisted heuristic mode";
+    backendStatusPill.textContent = data.aiConfigured ? "Live AI" : "Heuristic";
+  } catch {
+    backendStatusText.textContent = "Backend server offline (preview mode)";
+    backendStatusPill.textContent = "Offline";
+  }
+}
+
 copyQuestionsBtn.addEventListener("click", async () => {
   const session = getActiveSession();
   if (!session) return;
@@ -1028,7 +1134,48 @@ copyQuestionsBtn.addEventListener("click", async () => {
   setTimeout(() => (copyQuestionsBtn.textContent = "Copy Questions"), 1600);
 });
 
+const LEGAL_ACK_KEY = "tark:legal-ack:v1";
+
+function openLegalModal(tabName = "privacy") {
+  legalModal.querySelectorAll("[data-legal-tab]").forEach((btn) => {
+    btn.classList.toggle("is-active", btn.getAttribute("data-legal-tab") === tabName);
+  });
+  ["privacy", "cookies", "terms"].forEach((name) => {
+    const panel = document.getElementById(`legal-panel-${name}`);
+    if (panel) panel.classList.toggle("hidden", name !== tabName);
+  });
+  legalModal.classList.remove("hidden");
+}
+
+openLegalBtn.addEventListener("click", () => openLegalModal("privacy"));
+closeLegalBtn.addEventListener("click", () => legalModal.classList.add("hidden"));
+legalModal.addEventListener("click", (e) => {
+  if (e.target === legalModal) legalModal.classList.add("hidden");
+});
+
+document.querySelectorAll("[data-legal-tab]").forEach((btn) => {
+  btn.addEventListener("click", () => openLegalModal(btn.getAttribute("data-legal-tab")));
+});
+
+document.querySelectorAll("[data-open-legal]").forEach((btn) => {
+  btn.addEventListener("click", () => openLegalModal(btn.getAttribute("data-open-legal")));
+});
+
+if (!localStorage.getItem(LEGAL_ACK_KEY)) {
+  cookieBanner.classList.remove("hidden");
+}
+
+cookieAcceptBtn.addEventListener("click", () => {
+  localStorage.setItem(LEGAL_ACK_KEY, "1");
+  cookieBanner.classList.add("hidden");
+});
+
+cookieDetailsBtn.addEventListener("click", () => {
+  openLegalModal("cookies");
+});
+
 // Boot
 loadState();
 renderWorkspace();
+checkBackendHealth();
 playIntroAnimation();
