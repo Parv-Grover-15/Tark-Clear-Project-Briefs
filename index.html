@@ -218,114 +218,104 @@
             </div>
           </section>
 
-          <!-- Active 3-Column Brief Results -->
+          <!-- Active Chat-Style Brief Results (User Right, AI Left) -->
           <section id="results-wrap" class="results-wrap hidden">
-            <div id="debug-line" class="debug-line"></div>
-            <div id="summary-strip" class="summary-strip"></div>
-
-            <div class="workspace-grid">
-              <!-- Column 1: Source Request -->
-              <div class="cream-card">
-                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px">
-                  <div>
-                    <span class="card-eyebrow">01 / Source</span>
-                    <h3 class="card-title">Original Message</h3>
-                  </div>
-                  <div class="mono" style="font-size: 10.5px; color: rgba(20, 20, 19, 0.6); display: flex; gap: 8px">
+            <!-- User Message Bubble (Right Side) -->
+            <div class="chat-row is-user">
+              <div class="user-bubble">
+                <div class="user-bubble-head">
+                  <span class="bubble-author">You (Client Request)</span>
+                  <div class="mono bubble-legend">
                     <span class="legend-item"><span class="dot dot-green"></span>Confirmed</span>
                     <span class="legend-item"><span class="dot dot-blue"></span>Unclear</span>
                   </div>
                 </div>
                 <div id="highlighted-request" class="source-box"></div>
               </div>
+            </div>
 
-              <!-- Column 2: Extracted Scope + Advice -->
-              <div style="display: flex; flex-direction: column; gap: 16px">
-                <div class="cream-card">
-                  <span class="card-eyebrow">02 / Analysis</span>
-                  <h3 class="card-title">Extracted Scope</h3>
+            <!-- AI Result (Left Side) -->
+            <div class="chat-row is-assistant">
+              <div class="assistant-result">
+                <div id="debug-line" class="debug-line"></div>
+                <div id="summary-strip" class="summary-strip"></div>
 
-                  <div class="section-block">
-                    <h4 class="section-heading">
-                      <span class="legend-item"><span class="dot dot-green"></span> Confirmed</span>
-                      <span id="confirmed-count">0</span>
-                    </h4>
-                    <ul id="confirmed-list" class="item-list"></ul>
+                <div class="result-grid">
+                  <!-- Row 1, Col 1: Confirmed -->
+                  <div class="cream-card">
+                    <div class="card-head-inline">
+                      <div>
+                        <span class="card-eyebrow">01 / Confirmed</span>
+                        <h3 class="card-title">Confirmed Scope</h3>
+                      </div>
+                      <span id="confirmed-count" class="count-pill">0</span>
+                    </div>
+                    <ul id="confirmed-list" class="item-list" style="margin-top: 14px"></ul>
                   </div>
 
-                  <div class="section-block">
-                    <h4 class="section-heading">
-                      <span class="legend-item"><span class="dot dot-blue"></span> Unclear</span>
-                      <span id="unclear-count">0</span>
-                    </h4>
-                    <ul id="unclear-list" class="item-list"></ul>
+                  <!-- Row 1, Col 2: Unclear -->
+                  <div class="cream-card">
+                    <div class="card-head-inline">
+                      <div>
+                        <span class="card-eyebrow">02 / Unclear</span>
+                        <h3 class="card-title">Needs Clarity</h3>
+                      </div>
+                      <span id="unclear-count" class="count-pill">0</span>
+                    </div>
+                    <ul id="unclear-list" class="item-list" style="margin-top: 14px"></ul>
                   </div>
 
-                  <div class="section-block">
-                    <h4 class="section-heading">
-                      <span>Missing</span>
-                      <span id="missing-count">0</span>
-                    </h4>
-                    <ul id="missing-list" class="item-list"></ul>
+                  <!-- Row 2, Col 1: Missing -->
+                  <div class="cream-card">
+                    <div class="card-head-inline">
+                      <div>
+                        <span class="card-eyebrow">03 / Missing</span>
+                        <h3 class="card-title">Missing Details</h3>
+                      </div>
+                      <span id="missing-count" class="count-pill">0</span>
+                    </div>
+                    <ul id="missing-list" class="item-list" style="margin-top: 14px"></ul>
                   </div>
-                </div>
 
-                <div class="cream-card">
-                  <span class="card-eyebrow">AI Advice</span>
-                  <h3 class="card-title" style="font-size: 15.5px; margin-bottom: 12px">
-                    Suggestions, not client requirements
-                  </h3>
-                  <ul id="advice-list" class="item-list"></ul>
-                </div>
-              </div>
+                  <!-- Row 2, Col 2: AI Advice -->
+                  <div class="cream-card">
+                    <div>
+                      <span class="card-eyebrow">04 / AI Advice</span>
+                      <h3 class="card-title">Suggestions for Your Quote</h3>
+                    </div>
+                    <ul id="advice-list" class="item-list" style="margin-top: 14px"></ul>
+                  </div>
 
-              <!-- Column 3: Editable Brief -->
-              <div class="cream-card">
-                <div class="brief-header-row">
-                  <div>
-                    <span class="card-eyebrow">03 / Output</span>
-                    <h3 class="card-title">Editable Brief</h3>
+                  <!-- Row 3 (Full Width): Editable Client Questions & Export -->
+                  <div class="cream-card span-2">
+                    <div class="brief-header-row">
+                      <div>
+                        <span class="card-eyebrow">05 / Client Questions</span>
+                        <h3 class="card-title">Questions to Send Client</h3>
+                      </div>
+                      <div class="brief-actions">
+                        <button id="add-question-btn" type="button" class="add-link" style="margin-right: 6px">+ Add</button>
+                        <button id="copy-brief-btn" type="button" class="btn-sm btn-dark">
+                          Copy Brief
+                        </button>
+                        <button id="copy-questions-btn" type="button" class="btn-sm btn-blue">
+                          Copy Questions
+                        </button>
+                      </div>
+                    </div>
+                    <ul id="questions-list" class="item-list" style="margin-top: 14px"></ul>
                   </div>
-                  <div class="brief-actions">
-                    <button id="copy-brief-btn" type="button" class="btn-sm btn-dark">
-                      Copy Brief
-                    </button>
-                    <button id="copy-questions-btn" type="button" class="btn-sm btn-blue">
-                      Copy Questions
-                    </button>
-                  </div>
-                </div>
-
-                <div class="section-block">
-                  <div class="section-heading">
-                    <span>Deliverables</span>
-                    <button id="add-deliverable-btn" type="button" class="add-link">+ Add</button>
-                  </div>
-                  <ul id="deliverables-list" class="item-list"></ul>
-                </div>
-
-                <div class="section-block">
-                  <div class="section-heading">
-                    <span>To be confirmed</span>
-                    <button id="add-tbc-btn" type="button" class="add-link">+ Add</button>
-                  </div>
-                  <ul id="tbc-list" class="item-list"></ul>
-                </div>
-
-                <div class="section-block" style="padding-top: 14px; border-top: 1px solid rgba(20, 20, 19, 0.1)">
-                  <div class="section-heading">
-                    <span>Questions (by tier)</span>
-                    <button id="add-question-btn" type="button" class="add-link">+ Add</button>
-                  </div>
-                  <ul id="questions-list" class="item-list"></ul>
                 </div>
               </div>
             </div>
+
+            <!-- Follow-up Chat Thread (User Right, AI Left) -->
+            <div id="chat-thread" class="chat-thread"></div>
           </section>
         </div>
 
         <!-- Bottom-Docked Composer -->
-        <div class="composer-dock">
+        <div id="composer-dock" class="composer-dock">
           <div id="error-toast" class="error-toast hidden" role="alert"></div>
           <form id="analyze-form" class="composer-box">
             <textarea
@@ -346,7 +336,7 @@
                 </button>
               </div>
               <button id="analyze-btn" type="submit" class="send-btn">
-                Analyze
+                <span id="analyze-btn-label">Analyze</span>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                   <line x1="12" y1="19" x2="12" y2="5" />
                   <polyline points="5 12 12 5 19 12" />

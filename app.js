@@ -192,7 +192,9 @@ const requestInput = document.getElementById("request-input");
 const charCounter = document.getElementById("char-counter");
 const clearDraftBtn = document.getElementById("clear-draft-btn");
 const analyzeForm = document.getElementById("analyze-form");
+const composerDock = document.getElementById("composer-dock");
 const analyzeBtn = document.getElementById("analyze-btn");
+const analyzeBtnLabel = document.getElementById("analyze-btn-label");
 const errorToast = document.getElementById("error-toast");
 
 const highlightedRequestEl = document.getElementById("highlighted-request");
@@ -204,13 +206,10 @@ const confirmedCountEl = document.getElementById("confirmed-count");
 const unclearCountEl = document.getElementById("unclear-count");
 const missingCountEl = document.getElementById("missing-count");
 
-const deliverablesListEl = document.getElementById("deliverables-list");
-const tbcListEl = document.getElementById("tbc-list");
 const questionsListEl = document.getElementById("questions-list");
+const chatThreadEl = document.getElementById("chat-thread");
 const copyBriefBtn = document.getElementById("copy-brief-btn");
 const copyQuestionsBtn = document.getElementById("copy-questions-btn");
-const addDeliverableBtn = document.getElementById("add-deliverable-btn");
-const addTbcBtn = document.getElementById("add-tbc-btn");
 const addQuestionBtn = document.getElementById("add-question-btn");
 
 // App State
@@ -478,36 +477,6 @@ function renderExtractedScope(session) {
 }
 
 function renderEditableBrief(session) {
-  deliverablesListEl.innerHTML = session.deliverables
-    .map(
-      (item) => `
-      <li class="edit-row">
-        <div class="edit-row-body">
-          <textarea class="edit-textarea" rows="2" data-list="deliverables" data-id="${item.id}" placeholder="Deliverable...">${escapeHtml(item.text)}</textarea>
-        </div>
-        <button type="button" class="remove-btn" data-remove="deliverables" data-id="${item.id}" aria-label="Remove">×</button>
-      </li>`
-    )
-    .join("");
-
-  tbcListEl.innerHTML = session.toBeConfirmed
-    .map((item) => {
-      const parsed = parseTbcItem(item);
-      const pillClass = parsed.kind === "unclear" ? "is-unclear" : "is-missing";
-      const pillText = parsed.kind === "unclear" ? "Needs clarity" : "Missing info";
-      return `
-      <li class="edit-row">
-        <div class="edit-row-body">
-          <div class="edit-row-meta">
-            <span class="kind-pill ${pillClass}">${pillText}</span>
-          </div>
-          <textarea class="edit-textarea" rows="2" data-list="toBeConfirmed" data-id="${item.id}" placeholder="To be confirmed...">${escapeHtml(parsed.text)}</textarea>
-        </div>
-        <button type="button" class="remove-btn" data-remove="toBeConfirmed" data-id="${item.id}" aria-label="Remove">×</button>
-      </li>`;
-    })
-    .join("");
-
   const sortedQuestions = [...session.questions].sort((a, b) => a.tier - b.tier);
   questionsListEl.innerHTML = sortedQuestions
     .map(
@@ -525,17 +494,44 @@ function renderEditableBrief(session) {
     .join("");
 }
 
+function renderChatThread(session) {
+  const messages = session.chatMessages || [];
+  chatThreadEl.innerHTML = messages
+    .map((m) => {
+      const isUser = m.role === "user";
+      const author = isUser ? "You" : `TARK AI${m.model ? ` · ${m.model}` : ""}`;
+      return `
+      <div class="chat-bubble ${isUser ? "is-user" : "is-assistant"}">
+        <span class="chat-bubble-meta">${escapeHtml(author)}</span>
+        <div>${escapeHtml(m.content)}</div>
+      </div>`;
+    })
+    .join("");
+}
+
+function updateComposerMode(hasSession) {
+  composerDock.classList.toggle("is-compact", hasSession);
+  requestInput.rows = hasSession ? 1 : 2;
+  requestInput.placeholder = hasSession
+    ? "Ask a follow-up question about this brief (e.g., why is this unclear, or how to quote it)..."
+    : "Paste a client email, Slack, or WhatsApp message...";
+  analyzeBtnLabel.textContent = hasSession ? "Ask AI" : "Analyze";
+}
+
 function renderWorkspace() {
   renderHistory();
   requestInput.value = state.draftText;
   updateCounter();
 
   const session = getActiveSession();
+  updateComposerMode(Boolean(session));
+
   if (!session) {
     topbarSessionLabel.textContent = "New Project Brief";
     mockBadge.classList.add("hidden");
     resultsWrap.classList.add("hidden");
     welcomeStage.classList.remove("hidden");
+    chatThreadEl.innerHTML = "";
     return;
   }
 
@@ -593,6 +589,7 @@ function renderWorkspace() {
   renderHighlightedRequest(session);
   renderExtractedScope(session);
   renderEditableBrief(session);
+  renderChatThread(session);
 }
 
 function setPipelineStep(stepIndex, elapsedMs = 0) {
@@ -731,22 +728,8 @@ async function runAnalysis(text) {
       }),
       text,
       analysis: data,
-      deliverables: (data.confirmed || [])
-        .filter((c) => c.polarity === "requested")
-        .map((c) => ({ id: c.id, text: c.label })),
-      toBeConfirmed: [
-        ...(data.missing || []).map((m) => ({
-          id: m.id,
-          kind: "missing",
-          text: m.label,
-        })),
-        ...(data.unclear || []).map((u) => ({
-          id: u.id,
-          kind: "unclear",
-          text: `${u.label} — ${u.why}`,
-        })),
-      ],
       questions: [...(data.questions || [])].sort((a, b) => a.tier - b.tier),
+      chatMessages: [],
     };
 
     state.sessions.unshift(session);
@@ -814,6 +797,87 @@ clearHistoryBtn.addEventListener("click", () => {
   renderWorkspace();
 });
 
+async function sendFollowUpMessage(questionText) {
+  showError("");
+  const session = getActiveSession();
+  if (!session) return;
+
+  const trimmed = questionText.trim();
+  if (!trimmed) {
+    showError("Type a follow-up question first.");
+    return;
+  }
+  if (questionText.length > MAX_CHARS) {
+    showError(`Message exceeds the ${MAX_CHARS.toLocaleString()}-character limit.`);
+    return;
+  }
+
+  if (!Array.isArray(session.chatMessages)) session.chatMessages = [];
+  session.chatMessages.push({ role: "user", content: trimmed });
+  state.draftText = "";
+  requestInput.value = "";
+  updateCounter();
+  saveState();
+  renderChatThread(session);
+
+  const chatScroll = document.querySelector(".chat-scroll");
+  chatScroll.scrollTop = chatScroll.scrollHeight;
+
+  analyzeBtn.disabled = true;
+  analyzeBtnLabel.textContent = "Thinking...";
+
+  try {
+    let data;
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          question: trimmed,
+          sessionContext: {
+            text: session.text,
+            analysis: session.analysis,
+          },
+          messages: session.chatMessages.slice(0, -1),
+        }),
+      });
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(payload.error || "Chat request failed");
+      data = payload;
+    } catch (err) {
+      const isNetworkError =
+        err instanceof TypeError || /failed to fetch|network/i.test(err.message);
+      if (!isNetworkError) throw err;
+      data = {
+        reply: "Backend server is offline. Start `npm start` to chat with the AI about this brief.",
+        model: "offline",
+      };
+    }
+
+    session.chatMessages.push({
+      role: "assistant",
+      content: data.reply,
+      model: data.model,
+    });
+    saveState();
+    renderChatThread(session);
+    chatScroll.scrollTop = chatScroll.scrollHeight;
+  } catch (err) {
+    showError(err.message || "Unable to get AI reply.");
+  } finally {
+    analyzeBtn.disabled = false;
+    analyzeBtnLabel.textContent = "Ask AI";
+  }
+}
+
+function handleComposerSubmit() {
+  if (getActiveSession()) {
+    sendFollowUpMessage(requestInput.value);
+  } else {
+    runAnalysis(requestInput.value);
+  }
+}
+
 // Composer Events
 requestInput.addEventListener("input", () => {
   state.draftText = requestInput.value;
@@ -822,9 +886,9 @@ requestInput.addEventListener("input", () => {
 });
 
 requestInput.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+  if (e.key === "Enter" && !e.shiftKey) {
     e.preventDefault();
-    runAnalysis(requestInput.value);
+    handleComposerSubmit();
   }
 });
 
@@ -838,7 +902,7 @@ clearDraftBtn.addEventListener("click", () => {
 
 analyzeForm.addEventListener("submit", (e) => {
   e.preventDefault();
-  runAnalysis(requestInput.value);
+  handleComposerSubmit();
 });
 
 document.querySelectorAll("[data-sample]").forEach((btn) => {
@@ -914,22 +978,6 @@ document.addEventListener("input", (e) => {
   saveState();
 });
 
-addDeliverableBtn.addEventListener("click", () => {
-  const session = getActiveSession();
-  if (!session) return;
-  session.deliverables.push({ id: `del-${Date.now()}`, text: "" });
-  saveState();
-  renderEditableBrief(session);
-});
-
-addTbcBtn.addEventListener("click", () => {
-  const session = getActiveSession();
-  if (!session) return;
-  session.toBeConfirmed.push({ id: `tbc-${Date.now()}`, text: "" });
-  saveState();
-  renderEditableBrief(session);
-});
-
 addQuestionBtn.addEventListener("click", () => {
   const session = getActiveSession();
   if (!session) return;
@@ -941,15 +989,23 @@ addQuestionBtn.addEventListener("click", () => {
 copyBriefBtn.addEventListener("click", async () => {
   const session = getActiveSession();
   if (!session) return;
+  const confirmed = session.analysis?.confirmed || [];
+  const unclear = session.analysis?.unclear || [];
+  const missing = session.analysis?.missing || [];
   const lines = [
-    "DELIVERABLES (Confirmed)",
-    ...(session.deliverables.length
-      ? session.deliverables.map((d) => `- ${d.text}`)
+    "CONFIRMED SCOPE",
+    ...(confirmed.length
+      ? confirmed.map((c) => `- ${c.label}${c.polarity === "excluded" ? " (Out of scope)" : ""}`)
       : ["- None confirmed yet"]),
     "",
-    "TO BE CONFIRMED",
-    ...(session.toBeConfirmed.length
-      ? session.toBeConfirmed.map((t) => `- ${t.text}`)
+    "NEEDS CLARITY",
+    ...(unclear.length
+      ? unclear.map((u) => `- ${u.label}: ${u.why}`)
+      : ["- None"]),
+    "",
+    "MISSING DETAILS",
+    ...(missing.length
+      ? missing.map((m) => `- [Priority ${m.tier}] ${m.label}`)
       : ["- None"]),
   ];
   await navigator.clipboard.writeText(lines.join("\n"));

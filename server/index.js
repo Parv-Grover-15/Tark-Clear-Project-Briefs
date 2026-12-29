@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { analyzeRequest } from "./analyzer.js";
+import { handleFollowUpChat } from "./chat.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -171,6 +172,39 @@ export function createAppServer() {
         }
         console.error("[TARK /api/analyze error]", err);
         sendJson(res, 500, { error: "Internal server error while analyzing request." });
+      }
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/chat") {
+      try {
+        const body = await readJsonBody(req);
+        const question = typeof body?.question === "string" ? body.question.trim() : "";
+        if (!question) {
+          sendJson(res, 400, { error: "Follow-up question cannot be empty." });
+          return;
+        }
+        if (question.length > MAX_CHARS) {
+          sendJson(res, 400, { error: `Question exceeds ${MAX_CHARS}-character limit.` });
+          return;
+        }
+        const result = await handleFollowUpChat({
+          question,
+          sessionContext: body?.sessionContext || {},
+          messages: Array.isArray(body?.messages) ? body.messages : [],
+        });
+        sendJson(res, 200, result);
+      } catch (err) {
+        if (err.message === "PAYLOAD_TOO_LARGE") {
+          sendJson(res, 413, { error: "Request payload too large." });
+          return;
+        }
+        if (err.message === "INVALID_JSON") {
+          sendJson(res, 400, { error: "Invalid JSON body." });
+          return;
+        }
+        console.error("[TARK /api/chat error]", err);
+        sendJson(res, 500, { error: "Internal server error while answering follow-up." });
       }
       return;
     }
