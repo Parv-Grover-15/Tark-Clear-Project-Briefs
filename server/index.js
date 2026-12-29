@@ -130,12 +130,13 @@ export function createAppServer() {
 
     if (req.method === "GET" && url.pathname === "/api/health") {
       const hasGemini = Boolean(process.env.GEMINI_API_KEY?.trim());
-      const hasOpenAI = Boolean(process.env.OPENAI_API_KEY?.trim());
+      const hasGroq = Boolean(process.env.GROQ_API_KEY?.trim());
       sendJson(res, 200, {
         ok: true,
         service: "tark-backend",
-        aiConfigured: hasGemini || hasOpenAI,
-        provider: hasGemini ? "gemini" : hasOpenAI ? "openai" : "heuristic",
+        aiConfigured: hasGemini || hasGroq,
+        primaryProvider: hasGemini ? "gemini" : hasGroq ? "groq" : "heuristic",
+        fallbackProvider: hasGemini && hasGroq ? "groq" : "heuristic",
       });
       return;
     }

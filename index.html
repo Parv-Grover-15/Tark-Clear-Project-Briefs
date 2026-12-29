@@ -159,8 +159,41 @@
             </div>
           </section>
 
-          <!-- Skeleton Loading Structure -->
+          <!-- Live Backend Pipeline Progress + Skeleton -->
           <section id="skeleton-state" class="results-wrap hidden" aria-label="Loading analysis">
+            <div class="pipeline-card">
+              <div class="pipeline-head">
+                <div class="pipeline-title">Analyzing client request</div>
+              </div>
+              <div class="pipeline-body">
+                <div class="pipeline-vtrack" aria-hidden="true">
+                  <div id="pipeline-bar" class="pipeline-vbar"></div>
+                </div>
+                <ul id="pipeline-steps" class="pipeline-steps">
+                  <li data-step="0" class="is-active">
+                    <span>Choosing the best model for this query</span>
+                    <span class="step-time"></span>
+                  </li>
+                  <li data-step="1">
+                    <span>Retrieving RAG scoping playbooks for this domain</span>
+                    <span class="step-time"></span>
+                  </li>
+                  <li data-step="2">
+                    <span>Running AI extraction (Gemini → Groq fallback)</span>
+                    <span class="step-time"></span>
+                  </li>
+                  <li data-step="3">
+                    <span>Verifying every cited quote against original message</span>
+                    <span class="step-time"></span>
+                  </li>
+                  <li data-step="4">
+                    <span>Formatting clean brief &amp; prioritized questions</span>
+                    <span class="step-time"></span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+
             <div class="workspace-grid">
               <div class="skeleton-card">
                 <div class="skel skel-eyebrow"></div>
@@ -188,6 +221,7 @@
           <!-- Active 3-Column Brief Results -->
           <section id="results-wrap" class="results-wrap hidden">
             <div id="debug-line" class="debug-line"></div>
+            <div id="summary-strip" class="summary-strip"></div>
 
             <div class="workspace-grid">
               <!-- Column 1: Source Request -->
@@ -247,12 +281,12 @@
 
               <!-- Column 3: Editable Brief -->
               <div class="cream-card">
-                <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px">
+                <div class="brief-header-row">
                   <div>
                     <span class="card-eyebrow">03 / Output</span>
                     <h3 class="card-title">Editable Brief</h3>
                   </div>
-                  <div style="display: flex; gap: 6px">
+                  <div class="brief-actions">
                     <button id="copy-brief-btn" type="button" class="btn-sm btn-dark">
                       Copy Brief
                     </button>

@@ -1,22 +1,31 @@
 import { routeRequest } from "./router.js";
 import { verifyAnalysisQuotes } from "./verifier.js";
+import { retrieveRagContext, formatRagPromptBlock } from "./rag.js";
 
 const SYSTEM_PROMPT = `You are TARK, an expert technical project scoping assistant.
-Given a raw client message, extract a structured JSON object with these exact keys:
+Your job is to turn any raw client message (email, DM, WhatsApp, or brief) into an accurate, actionable scoping breakdown.
+
+How to analyze:
+1. Read the client message AND the Retrieved Scoping Playbooks provided below.
+2. Extract ONLY explicitly stated requirements or explicit exclusions into "confirmed".
+   - Every "quote" MUST be an exact, verbatim substring from the client message.
+   - Mark explicit exclusions (e.g., "no login needed", "without blog") with "polarity": "excluded".
+3. Flag vague/subjective terms (e.g., "modern", "clean", "quickly", "simple", "soon") and scope contradictions (e.g., "3 pages" + "full shop & subscriptions") into "unclear" with exact "quotes" and a 1-sentence "why".
+4. Use the Retrieved Scoping Playbooks to identify critical "missing" decisions that the client did NOT mention (do not repeat items already confirmed in the message).
+   - Tier 1 = critical for quoting/timeline, Tier 2 = important functional detail, Tier 3 = visual/nice-to-have.
+5. Write practical "advice" for the freelancer/agency (suggestions, not client requirements).
+6. Draft clear, polite "questions" for the client prioritized by tier (1, 2, 3).
+
+Return ONLY valid JSON with this exact schema:
 {
   "confirmed": [{ "id": "c1", "label": "Short requirement label", "quote": "exact substring from client message", "polarity": "requested" | "excluded" }],
   "unclear": [{ "id": "u1", "label": "Short unclear/contradiction label", "quotes": ["exact substring"], "why": "1-sentence explanation" }],
   "missing": [{ "id": "m1", "label": "Missing decision", "tier": 1 | 2 | 3 }],
   "advice": [{ "id": "a1", "text": "Actionable scoping advice (not a client requirement)" }],
   "questions": [{ "id": "q1", "text": "Clear question for the client", "tier": 1 | 2 | 3 }]
-}
-Rules:
-- Every "quote" and every entry in "quotes" MUST be an exact, verbatim substring from the client message.
-- Mark explicit exclusions (e.g. "no login needed") with polarity "excluded".
-- Tier 1 = critical for quoting/timeline, Tier 2 = important functional detail, Tier 3 = visual/nice-to-have.
-- Return ONLY valid JSON.`;
+}`;
 
-function buildHeuristicAnalysis(text, route) {
+function buildHeuristicAnalysis(text, route, retrieved = []) {
   const confirmed = [];
   const unclear = [];
   const missing = [];
@@ -39,7 +48,6 @@ function buildHeuristicAnalysis(text, route) {
     confirmed.push({ id: `c${cIdx++}`, label, quote, polarity });
   };
 
-  // 1. Exclusions ("no login needed", "without blog", etc.)
   const exclusionPatterns = [
     { re: /\bno\s+(?:user\s+)?(?:login|accounts?|auth(?:entication)?)(?:\s+(?:needed|required))?\b/i, label: "User login / accounts" },
     { re: /\bno\s+e-?commerce(?:\s+(?:needed|required))?\b/i, label: "E-commerce / online store" },
@@ -51,7 +59,6 @@ function buildHeuristicAnalysis(text, route) {
     if (m) addConfirmed(label, m, "excluded");
   }
 
-  // 2. Budgets & deadlines
   const budgetMatch = text.match(/(?:budget(?:\s+is|\s+of)?\s*)?(?:\$|€|£|USD|EUR|INR)\s?\d[\d,]*(?:\s*[kK])?|\b\d+(?:\.\d+)?[kK]\s+budget\b/i);
   if (budgetMatch) {
     addConfirmed(`Budget: ${budgetMatch[0].replace(/^budget(?:\s+is|\s+of)?\s*/i, "").trim()}`, budgetMatch);
@@ -62,7 +69,6 @@ function buildHeuristicAnalysis(text, route) {
     addConfirmed(`Target timeline: ${deadlineMatch[0].trim()}`, deadlineMatch);
   }
 
-  // 3. Concrete deliverables / features
   const featurePatterns = [
     { re: /\b(?:website|site)\s+for\s+(?:our|my|a)\s+[a-z0-9\s-]{2,30}/i, labelFn: (m) => `${m[0].replace(/^(?:website|site)\s+for\s+(?:our|my|a)\s+/i, "").trim()} website` },
     { re: /\b\d+\s+case\s+studies\b/i, labelFn: (m) => m[0].trim() },
@@ -85,7 +91,6 @@ function buildHeuristicAnalysis(text, route) {
     }
   }
 
-  // Fallback confirmed item if nothing specific matched
   if (confirmed.length === 0) {
     const firstClause = text.split(/[.!?\r\n]+/)[0]?.trim().slice(0, 60);
     if (firstClause) {
@@ -98,7 +103,6 @@ function buildHeuristicAnalysis(text, route) {
     }
   }
 
-  // 4. Scope contradictions (small page count vs complex features)
   const smallScopeMatch = text.match(/\b(?:1|2|3|one|two|three)[-\s]?pages?\b/i);
   const heavyScopeMatch = text.match(/\b(?:add\s+a\s+)?(?:blog|shop|store|e-?commerce|subscriptions?|dashboard|portal)\b/i);
   if (smallScopeMatch && heavyScopeMatch && smallScopeMatch[0].toLowerCase() !== heavyScopeMatch[0].toLowerCase()) {
@@ -110,7 +114,6 @@ function buildHeuristicAnalysis(text, route) {
     });
   }
 
-  // 5. Vague / subjective terms
   const vagueCatalog = [
     { word: "modern", why: "Subjective aesthetic term; could mean minimal, bold, editorial, or classic." },
     { word: "clean", why: "Subjective visual direction; needs 2–3 reference sites." },
@@ -136,7 +139,6 @@ function buildHeuristicAnalysis(text, route) {
     }
   }
 
-  // 6. Missing items based on what was NOT specified
   if (!budgetMatch) {
     missing.push({ id: `m${mIdx++}`, label: "Budget range", tier: 1 });
     questions.push({ id: `q${qIdx++}`, text: "What budget range are you working with for this project?", tier: 1 });
@@ -149,18 +151,31 @@ function buildHeuristicAnalysis(text, route) {
   missing.push({ id: `m${mIdx++}`, label: "Copy, photography, and brand assets readiness", tier: 1 });
   questions.push({ id: `q${qIdx++}`, text: "Do you already have final copy, logo, and imagery ready?", tier: 1 });
 
-  if (route.checklists.includes("e-commerce")) {
-    missing.push({ id: `m${mIdx++}`, label: "Product catalog size, shipping zones, and tax rules", tier: 2 });
-    questions.push({ id: `q${qIdx++}`, text: "How many products/variants will you sell, and what are your shipping & tax requirements?", tier: 2 });
-    advice.push({ id: `a${aIdx++}`, text: "Consider a phased launch: core marketing pages first, then e-commerce checkout in Phase 2." });
+  // Merge RAG domain missing items, questions, and advice without duplicating
+  const existingMissing = new Set(missing.map((m) => m.label.toLowerCase()));
+  const existingQuestions = new Set(questions.map((q) => q.text.toLowerCase()));
+
+  for (const { doc } of retrieved) {
+    for (const item of doc.commonMissing || []) {
+      const key = item.label.toLowerCase();
+      if (!existingMissing.has(key)) {
+        existingMissing.add(key);
+        missing.push({ id: `m${mIdx++}`, label: item.label, tier: item.tier });
+      }
+    }
+    for (const q of doc.recommendedQuestions || []) {
+      const key = q.text.toLowerCase();
+      if (!existingQuestions.has(key)) {
+        existingQuestions.add(key);
+        questions.push({ id: `q${qIdx++}`, text: q.text, tier: q.tier });
+      }
+    }
+    if (doc.advice) {
+      advice.push({ id: `a${aIdx++}`, text: doc.advice });
+    }
   }
 
-  if (route.checklists.includes("portfolio")) {
-    missing.push({ id: `m${mIdx++}`, label: "CMS requirement for adding future projects", tier: 2 });
-    questions.push({ id: `q${qIdx++}`, text: "Do you need a CMS to publish new projects yourself after launch?", tier: 2 });
-  }
-
-  if (!/\b(domain|hosting|vercel|netlify|dns)\b/i.test(text)) {
+  if (!/\b(domain|hosting|vercel|netlify|dns)\b/i.test(text) && !existingMissing.has("domain and hosting ownership")) {
     missing.push({ id: `m${mIdx++}`, label: "Domain and hosting ownership", tier: 2 });
   }
 
@@ -186,11 +201,12 @@ function buildHeuristicAnalysis(text, route) {
       model: route.tier === "fast" ? "tark-fast-heuristic" : "tark-strong-heuristic",
       routerReason: route.routerReason,
       checklists: route.checklists,
+      ragDocs: retrieved.map((r) => r.doc.id),
     },
   };
 }
 
-async function callGemini(text, route, apiKey) {
+async function callGemini(text, route, ragBlock, ragIds, apiKey) {
   const model =
     route.tier === "fast"
       ? process.env.GEMINI_FAST_MODEL || "gemini-2.5-flash"
@@ -208,7 +224,7 @@ async function callGemini(text, route, apiKey) {
           role: "user",
           parts: [
             {
-              text: `Active checklists: ${route.checklists.join(", ")}\n\nClient message:\n${text}`,
+              text: `Active checklists: ${route.checklists.join(", ")}\n\nRetrieved Scoping Playbooks (RAG):\n${ragBlock}\n\nClient message:\n${text}`,
             },
           ],
         },
@@ -222,7 +238,9 @@ async function callGemini(text, route, apiKey) {
 
   if (!res.ok) {
     const errText = await res.text();
-    throw new Error(`Gemini API error (${res.status}): ${errText}`);
+    const err = new Error(`Gemini API error (${res.status}): ${errText}`);
+    err.status = res.status;
+    throw err;
   }
 
   const json = await res.json();
@@ -238,17 +256,18 @@ async function callGemini(text, route, apiKey) {
     model,
     routerReason: route.routerReason,
     checklists: route.checklists,
+    ragDocs: ragIds,
   };
   return parsed;
 }
 
-async function callOpenAI(text, route, apiKey) {
+async function callGroq(text, route, ragBlock, ragIds, apiKey) {
   const model =
     route.tier === "fast"
-      ? process.env.OPENAI_FAST_MODEL || "gpt-4o-mini"
-      : process.env.OPENAI_STRONG_MODEL || "gpt-4o";
+      ? process.env.GROQ_FAST_MODEL || "llama-3.1-8b-instant"
+      : process.env.GROQ_STRONG_MODEL || "llama-3.3-70b-versatile";
 
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+  const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -262,7 +281,7 @@ async function callOpenAI(text, route, apiKey) {
         { role: "system", content: SYSTEM_PROMPT },
         {
           role: "user",
-          content: `Active checklists: ${route.checklists.join(", ")}\n\nClient message:\n${text}`,
+          content: `Active checklists: ${route.checklists.join(", ")}\n\nRetrieved Scoping Playbooks (RAG):\n${ragBlock}\n\nClient message:\n${text}`,
         },
       ],
     }),
@@ -270,53 +289,108 @@ async function callOpenAI(text, route, apiKey) {
 
   if (!res.ok) {
     const errText = await res.text();
-    throw new Error(`OpenAI API error (${res.status}): ${errText}`);
+    const err = new Error(`Groq API error (${res.status}): ${errText}`);
+    err.status = res.status;
+    throw err;
   }
 
   const json = await res.json();
   const rawContent = json?.choices?.[0]?.message?.content;
   if (!rawContent) {
-    throw new Error("OpenAI API returned empty content.");
+    throw new Error("Groq API returned empty content.");
   }
 
   const parsed = JSON.parse(rawContent);
   parsed.meta = {
     mockMode: false,
-    provider: "openai",
+    provider: "groq",
     model,
     routerReason: route.routerReason,
     checklists: route.checklists,
+    ragDocs: ragIds,
   };
   return parsed;
 }
 
 /**
- * Analyzes a client request using the configured AI provider (Gemini/OpenAI)
- * or falls back to the built-in heuristic analyzer, then verifies all quotes.
+ * Analyzes a client request:
+ * 1. Chooses the best model tier via routerRequest(text)
+ * 2. Retrieves relevant domain scoping playbooks via RAG
+ * 3. Calls Gemini (primary free tier)
+ * 4. Automatically fails over to Groq (secondary free tier) if Gemini quota ends or errors
+ * 5. Falls back to RAG-assisted heuristic analyzer if neither API key is configured
+ * 6. Verifies all cited quotes and attaches exact per-stage timings
  */
 export async function analyzeRequest(text) {
+  const totalStart = performance.now();
+
+  const routeStart = performance.now();
   const route = routeRequest(text);
-  const preferred = (process.env.AI_PROVIDER || "gemini").toLowerCase();
+  const routingMs = Math.max(1, Math.round(performance.now() - routeStart));
+
+  const ragStart = performance.now();
+  const retrieved = retrieveRagContext(text, route.checklists, 3);
+  const ragBlock = formatRagPromptBlock(retrieved);
+  const ragIds = retrieved.map((r) => r.doc.id);
+  const ragMs = Math.max(1, Math.round(performance.now() - ragStart));
+
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
-  const openaiKey = process.env.OPENAI_API_KEY?.trim();
+  const groqKey = process.env.GROQ_API_KEY?.trim();
 
   let rawAnalysis;
+  let failoverReason = null;
 
-  try {
-    if (preferred === "openai" && openaiKey) {
-      rawAnalysis = await callOpenAI(text, route, openaiKey);
-    } else if (geminiKey) {
-      rawAnalysis = await callGemini(text, route, geminiKey);
-    } else if (openaiKey) {
-      rawAnalysis = await callOpenAI(text, route, openaiKey);
-    } else {
-      rawAnalysis = buildHeuristicAnalysis(text, route);
+  const aiStart = performance.now();
+  if (geminiKey) {
+    try {
+      rawAnalysis = await callGemini(text, route, ragBlock, ragIds, geminiKey);
+    } catch (geminiErr) {
+      failoverReason = geminiErr.message;
+      console.warn("[TARK analyzer] Gemini failed, failing over to Groq:", geminiErr.message);
+      if (groqKey) {
+        try {
+          rawAnalysis = await callGroq(text, route, ragBlock, ragIds, groqKey);
+          rawAnalysis.meta.failoverFrom = "gemini";
+        } catch (groqErr) {
+          console.warn("[TARK analyzer] Groq also failed, using heuristic:", groqErr.message);
+          rawAnalysis = buildHeuristicAnalysis(text, route, retrieved);
+          rawAnalysis.meta.fallbackReason = `${geminiErr.message} | ${groqErr.message}`;
+        }
+      } else {
+        rawAnalysis = buildHeuristicAnalysis(text, route, retrieved);
+        rawAnalysis.meta.fallbackReason = geminiErr.message;
+      }
     }
-  } catch (err) {
-    console.warn("[TARK analyzer] Falling back to heuristic analyzer:", err.message);
-    rawAnalysis = buildHeuristicAnalysis(text, route);
-    rawAnalysis.meta.fallbackReason = err.message;
+  } else if (groqKey) {
+    try {
+      rawAnalysis = await callGroq(text, route, ragBlock, ragIds, groqKey);
+    } catch (groqErr) {
+      console.warn("[TARK analyzer] Groq failed, using heuristic:", groqErr.message);
+      rawAnalysis = buildHeuristicAnalysis(text, route, retrieved);
+      rawAnalysis.meta.fallbackReason = groqErr.message;
+    }
+  } else {
+    rawAnalysis = buildHeuristicAnalysis(text, route, retrieved);
   }
+  const aiMs = Math.max(1, Math.round(performance.now() - aiStart));
 
-  return verifyAnalysisQuotes(text, rawAnalysis);
+  const verifyStart = performance.now();
+  const verified = verifyAnalysisQuotes(text, rawAnalysis);
+  const verificationMs = Math.max(1, Math.round(performance.now() - verifyStart));
+
+  const totalMs = Math.max(1, Math.round(performance.now() - totalStart));
+
+  verified.meta = {
+    ...verified.meta,
+    ...(failoverReason ? { failoverReason } : {}),
+    timings: {
+      routingMs,
+      ragMs,
+      aiMs,
+      verificationMs,
+      totalMs,
+    },
+  };
+
+  return verified;
 }

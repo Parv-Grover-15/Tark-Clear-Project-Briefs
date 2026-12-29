@@ -182,8 +182,11 @@ const topbarSessionLabel = document.getElementById("topbar-session-label");
 const mockBadge = document.getElementById("mock-badge");
 const welcomeStage = document.getElementById("welcome-stage");
 const skeletonState = document.getElementById("skeleton-state");
+const pipelineBar = document.getElementById("pipeline-bar");
+const pipelineStepsEl = document.getElementById("pipeline-steps");
 const resultsWrap = document.getElementById("results-wrap");
 const debugLine = document.getElementById("debug-line");
+const summaryStrip = document.getElementById("summary-strip");
 
 const requestInput = document.getElementById("request-input");
 const charCounter = document.getElementById("char-counter");
@@ -395,6 +398,21 @@ function renderHighlightedRequest(session) {
   if (activeMark) activeMark.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
+function tierLabel(tier, isQuestion = false) {
+  if (Number(tier) === 1) return isQuestion ? "Must ask" : "High priority";
+  if (Number(tier) === 3) return isQuestion ? "Optional" : "Low";
+  return isQuestion ? "Important" : "Medium";
+}
+
+function parseTbcItem(item) {
+  if (item.kind) return { kind: item.kind, text: item.text };
+  const missingMatch = item.text.match(/^\[Missing(?:\s*·\s*T\d)?\]\s*(.*)$/i);
+  if (missingMatch) return { kind: "missing", text: missingMatch[1] };
+  const unclearMatch = item.text.match(/^\[Unclear\]\s*(.*)$/i);
+  if (unclearMatch) return { kind: "unclear", text: unclearMatch[1] };
+  return { kind: "missing", text: item.text };
+}
+
 function renderExtractedScope(session) {
   const { analysis } = session;
   const confirmed = analysis.confirmed || [];
@@ -406,9 +424,10 @@ function renderExtractedScope(session) {
   unclearCountEl.textContent = unclear.length;
   missingCountEl.textContent = missing.length;
 
-  confirmedListEl.innerHTML = confirmed
-    .map(
-      (item) => `
+  confirmedListEl.innerHTML = confirmed.length
+    ? confirmed
+        .map(
+          (item) => `
       <li>
         <button type="button" class="scope-item ${state.activeHighlightId === item.id ? "is-active" : ""}" data-select-id="${item.id}">
           <div class="scope-item-row">
@@ -418,12 +437,14 @@ function renderExtractedScope(session) {
           <p class="scope-quote">&ldquo;${escapeHtml(item.quote)}&rdquo;</p>
         </button>
       </li>`
-    )
-    .join("");
+        )
+        .join("")
+    : `<li class="scope-item" style="cursor:default;opacity:0.65">No confirmed items detected yet.</li>`;
 
-  unclearListEl.innerHTML = unclear
-    .map(
-      (item) => `
+  unclearListEl.innerHTML = unclear.length
+    ? unclear
+        .map(
+          (item) => `
       <li>
         <button type="button" class="scope-item ${state.activeHighlightId === item.id ? "is-active" : ""}" data-select-id="${item.id}">
           <div class="scope-label">${escapeHtml(item.label)}</div>
@@ -433,20 +454,23 @@ function renderExtractedScope(session) {
             .join("")}
         </button>
       </li>`
-    )
-    .join("");
+        )
+        .join("")
+    : `<li class="scope-item" style="cursor:default;opacity:0.65">No unclear terms or contradictions found.</li>`;
 
-  missingListEl.innerHTML = missing
-    .map(
-      (item) => `
+  missingListEl.innerHTML = missing.length
+    ? missing
+        .map(
+          (item) => `
       <li class="scope-item" style="cursor: default">
         <div class="scope-item-row">
-          <span style="font-size: 13px">${escapeHtml(item.label)}</span>
-          <span class="badge-tier">T${item.tier}</span>
+          <span style="font-size: 13px; line-height: 1.45">${escapeHtml(item.label)}</span>
+          <span class="badge-tier">${tierLabel(item.tier, false)}</span>
         </div>
       </li>`
-    )
-    .join("");
+        )
+        .join("")
+    : `<li class="scope-item" style="cursor:default;opacity:0.65">No missing details flagged.</li>`;
 
   adviceListEl.innerHTML = advice
     .map((item) => `<li class="advice-item">${escapeHtml(item.text)}</li>`)
@@ -458,20 +482,30 @@ function renderEditableBrief(session) {
     .map(
       (item) => `
       <li class="edit-row">
-        <input class="edit-input" type="text" value="${escapeHtml(item.text)}" data-list="deliverables" data-id="${item.id}" placeholder="Deliverable..." />
+        <div class="edit-row-body">
+          <textarea class="edit-textarea" rows="2" data-list="deliverables" data-id="${item.id}" placeholder="Deliverable...">${escapeHtml(item.text)}</textarea>
+        </div>
         <button type="button" class="remove-btn" data-remove="deliverables" data-id="${item.id}" aria-label="Remove">×</button>
       </li>`
     )
     .join("");
 
   tbcListEl.innerHTML = session.toBeConfirmed
-    .map(
-      (item) => `
+    .map((item) => {
+      const parsed = parseTbcItem(item);
+      const pillClass = parsed.kind === "unclear" ? "is-unclear" : "is-missing";
+      const pillText = parsed.kind === "unclear" ? "Needs clarity" : "Missing info";
+      return `
       <li class="edit-row">
-        <input class="edit-input" type="text" value="${escapeHtml(item.text)}" data-list="toBeConfirmed" data-id="${item.id}" placeholder="To be confirmed..." />
+        <div class="edit-row-body">
+          <div class="edit-row-meta">
+            <span class="kind-pill ${pillClass}">${pillText}</span>
+          </div>
+          <textarea class="edit-textarea" rows="2" data-list="toBeConfirmed" data-id="${item.id}" placeholder="To be confirmed...">${escapeHtml(parsed.text)}</textarea>
+        </div>
         <button type="button" class="remove-btn" data-remove="toBeConfirmed" data-id="${item.id}" aria-label="Remove">×</button>
-      </li>`
-    )
+      </li>`;
+    })
     .join("");
 
   const sortedQuestions = [...session.questions].sort((a, b) => a.tier - b.tier);
@@ -479,8 +513,12 @@ function renderEditableBrief(session) {
     .map(
       (q) => `
       <li class="edit-row">
-        <span class="badge-tier" style="margin-top: 8px">T${q.tier}</span>
-        <textarea class="edit-textarea" rows="2" data-list="questions" data-id="${q.id}" placeholder="Question...">${escapeHtml(q.text)}</textarea>
+        <div class="edit-row-body">
+          <div class="edit-row-meta">
+            <span class="badge-tier">${tierLabel(q.tier, true)}</span>
+          </div>
+          <textarea class="edit-textarea" rows="2" data-list="questions" data-id="${q.id}" placeholder="Question...">${escapeHtml(q.text)}</textarea>
+        </div>
         <button type="button" class="remove-btn" data-remove="questions" data-id="${q.id}" aria-label="Remove">×</button>
       </li>`
     )
@@ -506,11 +544,119 @@ function renderWorkspace() {
   welcomeStage.classList.add("hidden");
   resultsWrap.classList.remove("hidden");
 
-  debugLine.textContent = `Model: ${session.analysis.meta.model} · Router: ${session.analysis.meta.routerReason} · Checklists: ${session.analysis.meta.checklists.join(", ")}`;
+  const meta = session.analysis.meta || {};
+  const checklistsText = (meta.checklists || []).join(", ") || "general";
+  const ragText = (meta.ragDocs || []).join(", ");
+  const timings = meta.timings;
+  const timingChip = timings
+    ? `<span class="meta-chip">Time: <strong>${(timings.totalMs / 1000).toFixed(2)}s</strong> (Route ${timings.routingMs}ms · RAG ${timings.ragMs || 0}ms · AI ${timings.aiMs}ms · Verify ${timings.verificationMs}ms)</span>`
+    : "";
+  const ragChip = ragText
+    ? `<span class="meta-chip">RAG: <strong>${escapeHtml(ragText)}</strong></span>`
+    : "";
+  const failoverChip = meta.failoverFrom
+    ? `<span class="meta-chip">Failover: <strong>${escapeHtml(meta.failoverFrom)} → ${escapeHtml(meta.provider)}</strong></span>`
+    : "";
+  debugLine.innerHTML = `
+    <span class="meta-chip">Model: <strong>${escapeHtml(meta.model || "auto")}</strong></span>
+    <span class="meta-chip">Routing: <strong>${escapeHtml(meta.routerReason || "standard")}</strong></span>
+    <span class="meta-chip">Checklists: <strong>${escapeHtml(checklistsText)}</strong></span>
+    ${ragChip}
+    ${failoverChip}
+    ${timingChip}
+  `;
+
+  const confirmedCount = (session.analysis.confirmed || []).length;
+  const unclearCount = (session.analysis.unclear || []).length;
+  const missingCount = (session.analysis.missing || []).length;
+  const questionCount = (session.questions || []).length;
+
+  summaryStrip.innerHTML = `
+    <div class="summary-stat is-green">
+      <span class="summary-stat-val">${confirmedCount}</span>
+      <span class="summary-stat-label">Confirmed requirements</span>
+    </div>
+    <div class="summary-stat is-blue">
+      <span class="summary-stat-val">${unclearCount}</span>
+      <span class="summary-stat-label">Items needing clarity</span>
+    </div>
+    <div class="summary-stat">
+      <span class="summary-stat-val">${missingCount}</span>
+      <span class="summary-stat-label">Missing project details</span>
+    </div>
+    <div class="summary-stat">
+      <span class="summary-stat-val">${questionCount}</span>
+      <span class="summary-stat-label">Ready-to-send questions</span>
+    </div>
+  `;
 
   renderHighlightedRequest(session);
   renderExtractedScope(session);
   renderEditableBrief(session);
+}
+
+function setPipelineStep(stepIndex, elapsedMs = 0) {
+  const items = pipelineStepsEl.querySelectorAll("li");
+  items.forEach((li, idx) => {
+    li.classList.toggle("is-done", idx < stepIndex);
+    li.classList.toggle("is-active", idx === stepIndex);
+    const timeEl = li.querySelector(".step-time");
+    if (timeEl) {
+      if (idx === stepIndex) {
+        timeEl.textContent = `${(elapsedMs / 1000).toFixed(1)}s`;
+      } else if (idx > stepIndex) {
+        timeEl.textContent = "";
+      }
+    }
+  });
+  const total = items.length;
+  const clamped = Math.min(stepIndex + 1, total);
+  pipelineBar.style.height = `${Math.round((clamped / total) * 100)}%`;
+}
+
+function runPipelineAnimation() {
+  const start = performance.now();
+  let currentStep = 0;
+
+  pipelineStepsEl.querySelectorAll(".step-time").forEach((el) => {
+    el.textContent = "";
+  });
+  setPipelineStep(0, 0);
+
+  // Smoothly step through all 5 stages (~350ms each) so the progress bar is always visible
+  // even when the heuristic backend responds in ~4ms; if AI takes longer, stays on step 2/3 until done.
+  const interval = setInterval(() => {
+    const elapsed = performance.now() - start;
+    if (elapsed >= 1400 && currentStep < 4) {
+      currentStep = 4;
+    } else if (elapsed >= 1050 && currentStep < 3) {
+      currentStep = 3;
+    } else if (elapsed >= 700 && currentStep < 2) {
+      currentStep = 2;
+    } else if (elapsed >= 350 && currentStep < 1) {
+      currentStep = 1;
+    }
+    setPipelineStep(currentStep, elapsed);
+  }, 80);
+
+  const minVisiblePromise = new Promise((resolve) => setTimeout(resolve, 1800));
+
+  return {
+    minVisiblePromise,
+    finish: (timings) => {
+      clearInterval(interval);
+      if (timings) {
+        const times = pipelineStepsEl.querySelectorAll(".step-time");
+        if (times[0]) times[0].textContent = `${timings.routingMs}ms`;
+        if (times[1]) times[1].textContent = `${timings.ragMs || 1}ms`;
+        if (times[2]) times[2].textContent = `${timings.aiMs}ms`;
+        if (times[3]) times[3].textContent = `${timings.verificationMs}ms`;
+        if (times[4]) times[4].textContent = `${timings.totalMs}ms`;
+      }
+      setPipelineStep(4, timings?.totalMs || 0);
+    },
+    cleanup: () => clearInterval(interval),
+  };
 }
 
 async function fetchBackendAnalysis(text) {
@@ -542,26 +688,35 @@ async function runAnalysis(text) {
   welcomeStage.classList.add("hidden");
   resultsWrap.classList.add("hidden");
   skeletonState.classList.remove("hidden");
+  document.querySelector(".chat-scroll").scrollTop = 0;
   analyzeBtn.disabled = true;
+
+  const pipeline = runPipelineAnimation();
 
   try {
     let data;
-    try {
-      data = await fetchBackendAnalysis(text);
-    } catch (err) {
-      // Fallback to local preview only if backend is unreachable (e.g., file:// mode)
-      const isNetworkError =
-        err instanceof TypeError || /failed to fetch|network/i.test(err.message);
-      if (!isNetworkError) {
-        throw err;
+    const analysisPromise = (async () => {
+      try {
+        return await fetchBackendAnalysis(text);
+      } catch (err) {
+        // Fallback to local preview only if backend is unreachable (e.g., file:// mode)
+        const isNetworkError =
+          err instanceof TypeError || /failed to fetch|network/i.test(err.message);
+        if (!isNetworkError) {
+          throw err;
+        }
+        const matchedSample = Object.values(SAMPLES).find(
+          (s) => s.text.trim() === trimmed
+        );
+        return matchedSample
+          ? structuredClone(matchedSample.data)
+          : buildPreviewForCustomText(text);
       }
-      const matchedSample = Object.values(SAMPLES).find(
-        (s) => s.text.trim() === trimmed
-      );
-      data = matchedSample
-        ? structuredClone(matchedSample.data)
-        : buildPreviewForCustomText(text);
-    }
+    })();
+
+    const [resolvedData] = await Promise.all([analysisPromise, pipeline.minVisiblePromise]);
+    data = resolvedData;
+    pipeline.finish(data?.meta?.timings);
 
     const shortTitle =
       trimmed.replace(/^(hi!|hello!|hey!?)\s*/i, "").slice(0, 36) +
@@ -582,11 +737,13 @@ async function runAnalysis(text) {
       toBeConfirmed: [
         ...(data.missing || []).map((m) => ({
           id: m.id,
-          text: `[Missing · T${m.tier}] ${m.label}`,
+          kind: "missing",
+          text: m.label,
         })),
         ...(data.unclear || []).map((u) => ({
           id: u.id,
-          text: `[Unclear] ${u.label} — ${u.why}`,
+          kind: "unclear",
+          text: `${u.label} — ${u.why}`,
         })),
       ],
       questions: [...(data.questions || [])].sort((a, b) => a.tier - b.tier),
@@ -603,6 +760,7 @@ async function runAnalysis(text) {
     showError(err.message || "Unable to analyze request.");
     renderWorkspace();
   } finally {
+    pipeline.cleanup();
     skeletonState.classList.add("hidden");
     analyzeBtn.disabled = false;
   }
@@ -795,7 +953,7 @@ copyBriefBtn.addEventListener("click", async () => {
       : ["- None"]),
   ];
   await navigator.clipboard.writeText(lines.join("\n"));
-  copyBriefBtn.textContent = "Copied Brief";
+  copyBriefBtn.textContent = "Copied!";
   setTimeout(() => (copyBriefBtn.textContent = "Copy Brief"), 1600);
 });
 
@@ -810,7 +968,7 @@ copyQuestionsBtn.addEventListener("click", async () => {
       : ["No open questions."]),
   ];
   await navigator.clipboard.writeText(lines.join("\n"));
-  copyQuestionsBtn.textContent = "Copied Questions";
+  copyQuestionsBtn.textContent = "Copied!";
   setTimeout(() => (copyQuestionsBtn.textContent = "Copy Questions"), 1600);
 });
 
