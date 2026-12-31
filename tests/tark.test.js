@@ -142,3 +142,88 @@ test("8. Security & validation: rejects empty/oversized input (400) and blocks s
     server.close();
   }
 });
+
+test("9. Per-user rate limiter returns 429 after limit while allowing other users (when trustProxy=true)", async () => {
+  const server = createAppServer({
+    rateLimitWindowMs: 60_000,
+    maxAnalyzePerWindow: 2,
+    maxChatPerWindow: 2,
+    trustProxy: true,
+  });
+  await new Promise((resolve) => server.listen(0, resolve));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    const reqInit = (ip) => ({
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Forwarded-For": ip,
+      },
+      body: JSON.stringify({ text: "Need a bakery website with menu page." }),
+    });
+
+    const r1 = await fetch(`${base}/api/analyze`, reqInit("203.0.113.10"));
+    assert.equal(r1.status, 200);
+    assert.equal(r1.headers.get("x-ratelimit-remaining"), "1");
+
+    const r2 = await fetch(`${base}/api/analyze`, reqInit("203.0.113.10"));
+    assert.equal(r2.status, 200);
+    assert.equal(r2.headers.get("x-ratelimit-remaining"), "0");
+
+    const r3 = await fetch(`${base}/api/analyze`, reqInit("203.0.113.10"));
+    assert.equal(r3.status, 429);
+    assert.ok(r3.headers.get("retry-after"));
+
+    // A different user IP is unaffected
+    const otherUser = await fetch(`${base}/api/analyze`, reqInit("203.0.113.99"));
+    assert.equal(otherUser.status, 200);
+    assert.equal(otherUser.headers.get("x-ratelimit-remaining"), "1");
+  } finally {
+    server.close();
+  }
+});
+
+test("10. Hardened static allowlist, security headers, and X-Forwarded-For spoof protection", async () => {
+  const server = createAppServer({
+    rateLimitWindowMs: 60_000,
+    maxAnalyzePerWindow: 1,
+    trustProxy: false,
+  });
+  await new Promise((resolve) => server.listen(0, resolve));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    // Sensitive paths are blocked
+    assert.equal((await fetch(`${base}/.git/config`)).status, 403);
+    assert.equal((await fetch(`${base}/.env`)).status, 403);
+    assert.equal((await fetch(`${base}/tests/tark.test.js`)).status, 403);
+    assert.equal((await fetch(`${base}/package.json`)).status, 404);
+
+    // Security headers on index.html
+    const htmlRes = await fetch(`${base}/`);
+    assert.equal(htmlRes.status, 200);
+    assert.equal(htmlRes.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(htmlRes.headers.get("x-frame-options"), "DENY");
+    assert.ok(htmlRes.headers.get("content-security-policy"));
+
+    // Spoofing X-Forwarded-For cannot bypass rate limit when trustProxy=false
+    const first = await fetch(`${base}/api/analyze`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Forwarded-For": "1.1.1.1" },
+      body: JSON.stringify({ text: "Need a bakery website." }),
+    });
+    assert.equal(first.status, 200);
+
+    const spoofed = await fetch(`${base}/api/analyze`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Forwarded-For": "2.2.2.2" },
+      body: JSON.stringify({ text: "Need a bakery website." }),
+    });
+    assert.equal(spoofed.status, 429);
+  } finally {
+    server.close();
+  }
+});

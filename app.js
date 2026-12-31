@@ -316,11 +316,12 @@ function playIntroAnimation() {
 }
 
 function escapeHtml(str) {
-  return str
+  return String(str ?? "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 function updateCounter() {
@@ -353,11 +354,11 @@ function renderHistory() {
       const isActive = s.id === state.activeSessionId;
       return `
       <li class="history-item ${isActive ? "is-active" : ""}">
-        <button type="button" class="history-item-btn" data-session-id="${s.id}">
+        <button type="button" class="history-item-btn" data-session-id="${escapeHtml(s.id)}">
           <span class="history-title">${escapeHtml(s.title)}</span>
           <span class="history-meta">${escapeHtml(s.createdAt)}</span>
         </button>
-        <button type="button" class="history-del-btn" data-del-session="${s.id}" title="Delete" aria-label="Delete session">×</button>
+        <button type="button" class="history-del-btn" data-del-session="${escapeHtml(s.id)}" title="Delete" aria-label="Delete session">×</button>
       </li>`;
     })
     .join("");
@@ -394,7 +395,7 @@ function renderHighlightedRequest(session) {
     if (s.start > pos) html += escapeHtml(text.slice(pos, s.start));
     const cls = s.kind === "confirmed" ? "hl hl-confirmed" : "hl hl-unclear";
     const activeCls = state.activeHighlightId === s.id ? " hl-active" : "";
-    html += `<mark class="${cls}${activeCls}" data-id="${s.id}">${escapeHtml(
+    html += `<mark class="${cls}${activeCls}" data-id="${escapeHtml(s.id)}">${escapeHtml(
       text.slice(s.start, s.end)
     )}</mark>`;
     pos = s.end;
@@ -437,11 +438,12 @@ function renderExtractedScope(session) {
         .map(
           (item) => {
             const checked = item.checked !== false;
+            const safeId = escapeHtml(item.id);
             return `
       <li>
-        <div class="scope-item ${state.activeHighlightId === item.id ? "is-active" : ""} ${!checked ? "is-unchecked" : ""}" data-select-id="${item.id}">
+        <div class="scope-item ${state.activeHighlightId === item.id ? "is-active" : ""} ${!checked ? "is-unchecked" : ""}" data-select-id="${safeId}">
           <div class="scope-check-row">
-            <input type="checkbox" class="scope-check" data-toggle-confirmed="${item.id}" ${checked ? "checked" : ""} aria-label="Include in brief" />
+            <input type="checkbox" class="scope-check" data-toggle-confirmed="${safeId}" ${checked ? "checked" : ""} aria-label="Include in brief" />
             <div style="flex: 1; min-width: 0">
               <div class="scope-item-row">
                 <span class="scope-label">${escapeHtml(item.label)}</span>
@@ -462,7 +464,7 @@ function renderExtractedScope(session) {
         .map(
           (item) => `
       <li>
-        <button type="button" class="scope-item ${state.activeHighlightId === item.id ? "is-active" : ""}" data-select-id="${item.id}">
+        <button type="button" class="scope-item ${state.activeHighlightId === item.id ? "is-active" : ""}" data-select-id="${escapeHtml(item.id)}">
           <div class="scope-label">${escapeHtml(item.label)}</div>
           <p class="scope-why">${escapeHtml(item.why)}</p>
           ${(item.quotes || [])
@@ -503,9 +505,9 @@ function renderEditableBrief(session) {
           <div class="edit-row-meta">
             <span class="badge-tier">${tierLabel(q.tier, true)}</span>
           </div>
-          <textarea class="edit-textarea" rows="2" data-list="questions" data-id="${q.id}" placeholder="Question...">${escapeHtml(q.text)}</textarea>
+          <textarea class="edit-textarea" rows="2" data-list="questions" data-id="${escapeHtml(q.id)}" placeholder="Question...">${escapeHtml(q.text)}</textarea>
         </div>
-        <button type="button" class="remove-btn" data-remove="questions" data-id="${q.id}" aria-label="Remove">×</button>
+        <button type="button" class="remove-btn" data-remove="questions" data-id="${escapeHtml(q.id)}" aria-label="Remove">×</button>
       </li>`
     )
     .join("");

@@ -13,6 +13,12 @@ export function findExactQuote(source, quote) {
   return source.slice(idx, idx + cleaned.length);
 }
 
+function sanitizeId(rawId, fallback) {
+  if (typeof rawId !== "string") return fallback;
+  const cleaned = rawId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 32);
+  return cleaned || fallback;
+}
+
 /**
  * Verifies all cited quotes in `analysis` against `originalText`.
  * Drops unverified quotes and normalizes valid quotes to match source casing.
@@ -23,7 +29,7 @@ export function verifyAnalysisQuotes(originalText, analysis) {
       const exactQuote = findExactQuote(originalText, item.quote);
       if (!exactQuote) return null;
       return {
-        id: item.id || `c${idx + 1}`,
+        id: sanitizeId(item.id, `c${idx + 1}`),
         label: String(item.label || "").trim(),
         quote: exactQuote,
         polarity: item.polarity === "excluded" ? "excluded" : "requested",
@@ -44,7 +50,7 @@ export function verifyAnalysisQuotes(originalText, analysis) {
         .filter(Boolean);
 
       return {
-        id: item.id || `u${idx + 1}`,
+        id: sanitizeId(item.id, `u${idx + 1}`),
         label: String(item.label || "").trim(),
         quotes: verifiedQuotes,
         why: String(item.why || "Needs clarification before quoting.").trim(),
@@ -54,7 +60,7 @@ export function verifyAnalysisQuotes(originalText, analysis) {
 
   const missing = (analysis.missing || [])
     .map((item, idx) => ({
-      id: item.id || `m${idx + 1}`,
+      id: sanitizeId(item.id, `m${idx + 1}`),
       label: String(item.label || "").trim(),
       tier: [1, 2, 3].includes(Number(item.tier)) ? Number(item.tier) : 2,
     }))
@@ -62,14 +68,14 @@ export function verifyAnalysisQuotes(originalText, analysis) {
 
   const advice = (analysis.advice || [])
     .map((item, idx) => ({
-      id: item.id || `a${idx + 1}`,
+      id: sanitizeId(item.id, `a${idx + 1}`),
       text: String(item.text || "").trim(),
     }))
     .filter((item) => item.text);
 
   const questions = (analysis.questions || [])
     .map((item, idx) => ({
-      id: item.id || `q${idx + 1}`,
+      id: sanitizeId(item.id, `q${idx + 1}`),
       text: String(item.text || "").trim(),
       tier: [1, 2, 3].includes(Number(item.tier)) ? Number(item.tier) : 2,
     }))

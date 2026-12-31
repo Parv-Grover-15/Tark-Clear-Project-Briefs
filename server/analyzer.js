@@ -220,17 +220,23 @@ function extractJsonObject(rawText) {
   return JSON.parse(cleaned);
 }
 
+const AI_TIMEOUT_MS = 25_000;
+
 async function callGemini(text, route, ragBlock, ragIds, apiKey) {
   const model =
     route.tier === "fast"
       ? process.env.GEMINI_FAST_MODEL || "gemini-2.5-flash"
       : process.env.GEMINI_STRONG_MODEL || "gemini-2.5-pro";
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
   const res = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(AI_TIMEOUT_MS),
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": apiKey,
+    },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
       contents: [
@@ -251,8 +257,7 @@ async function callGemini(text, route, ragBlock, ragIds, apiKey) {
   });
 
   if (!res.ok) {
-    const errText = await res.text();
-    const err = new Error(`Gemini API error (${res.status}): ${errText}`);
+    const err = new Error(`Gemini API error (${res.status})`);
     err.status = res.status;
     throw err;
   }
@@ -283,6 +288,7 @@ async function callGroq(text, route, ragBlock, ragIds, apiKey) {
 
   const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
+    signal: AbortSignal.timeout(AI_TIMEOUT_MS),
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${apiKey}`,
@@ -302,8 +308,7 @@ async function callGroq(text, route, ragBlock, ragIds, apiKey) {
   });
 
   if (!res.ok) {
-    const errText = await res.text();
-    const err = new Error(`Groq API error (${res.status}): ${errText}`);
+    const err = new Error(`Groq API error (${res.status})`);
     err.status = res.status;
     throw err;
   }

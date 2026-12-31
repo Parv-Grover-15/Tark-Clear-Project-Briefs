@@ -65,9 +65,12 @@ function buildLocalChatReply(question, sessionContext) {
   );
 }
 
+const AI_TIMEOUT_MS = 25_000;
+const MAX_CONTEXT_CHARS = 4000;
+
 async function callGeminiChat(systemPrompt, messages, question, apiKey) {
   const model = process.env.GEMINI_FAST_MODEL || "gemini-2.5-flash";
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
   const contents = [
     ...messages.slice(-8).map((m) => ({
@@ -79,7 +82,11 @@ async function callGeminiChat(systemPrompt, messages, question, apiKey) {
 
   const res = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(AI_TIMEOUT_MS),
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": apiKey,
+    },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: systemPrompt }] },
       contents,
@@ -107,6 +114,7 @@ async function callGroqChat(systemPrompt, messages, question, apiKey) {
 
   const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
+    signal: AbortSignal.timeout(AI_TIMEOUT_MS),
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${apiKey}`,
@@ -127,9 +135,22 @@ async function callGroqChat(systemPrompt, messages, question, apiKey) {
  */
 export async function handleFollowUpChat({ question, sessionContext, messages = [] }) {
   const start = performance.now();
-  const originalText = sessionContext?.text || "";
-  const analysis = sessionContext?.analysis || {};
-  const checklists = analysis?.meta?.checklists || [];
+  const originalText =
+    typeof sessionContext?.text === "string"
+      ? sessionContext.text.slice(0, MAX_CONTEXT_CHARS)
+      : "";
+  const analysis =
+    sessionContext?.analysis && typeof sessionContext.analysis === "object"
+      ? sessionContext.analysis
+      : {};
+  const safeMessages = (Array.isArray(messages) ? messages : [])
+    .filter((m) => m && typeof m.content === "string" && m.content.trim())
+    .slice(-8)
+    .map((m) => ({
+      role: m.role === "assistant" ? "assistant" : "user",
+      content: m.content.slice(0, MAX_CONTEXT_CHARS),
+    }));
+  const checklists = Array.isArray(analysis?.meta?.checklists) ? analysis.meta.checklists : [];
   const retrieved = retrieveRagContext(originalText + " " + question, checklists, 2);
   const ragBlock = formatRagPromptBlock(retrieved);
 
@@ -159,11 +180,11 @@ ${ragBlock}`;
   let result;
   if (geminiKey) {
     try {
-      result = await callGeminiChat(systemPrompt, messages, question, geminiKey);
+      result = await callGeminiChat(systemPrompt, safeMessages, question, geminiKey);
     } catch {
       if (groqKey) {
         try {
-          result = await callGroqChat(systemPrompt, messages, question, groqKey);
+          result = await callGroqChat(systemPrompt, safeMessages, question, groqKey);
         } catch {
           result = {
             reply: buildLocalChatReply(question, sessionContext),
@@ -181,7 +202,7 @@ ${ragBlock}`;
     }
   } else if (groqKey) {
     try {
-      result = await callGroqChat(systemPrompt, messages, question, groqKey);
+      result = await callGroqChat(systemPrompt, safeMessages, question, groqKey);
     } catch {
       result = {
         reply: buildLocalChatReply(question, sessionContext),
