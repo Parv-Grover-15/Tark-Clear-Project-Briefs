@@ -108,7 +108,7 @@ function readJsonBody(req) {
   });
 }
 
-function serveStatic(reqPath, res) {
+function serveStatic(reqPath, res, isHead = false) {
   let decodedPath;
   try {
     decodedPath = decodeURIComponent(reqPath);
@@ -152,7 +152,7 @@ function serveStatic(reqPath, res) {
       ...(ext === ".html" ? { "Content-Security-Policy": HTML_CSP } : {}),
     };
     res.writeHead(200, headers);
-    res.end(data);
+    res.end(isHead ? undefined : data);
   });
 }
 
@@ -193,11 +193,20 @@ export function createAppServer(options = {}) {
       return;
     }
 
-    if (req.method === "GET" && url.pathname === "/api/health") {
+    if ((req.method === "GET" || req.method === "HEAD") && url.pathname === "/api/health") {
       const hasGemini = Boolean(
         process.env.GEMINI_API_KEY?.trim() || process.env.GEMINI_API_KEY_2?.trim()
       );
       const hasGroq = Boolean(process.env.GROQ_API_KEY?.trim());
+      if (req.method === "HEAD") {
+        res.writeHead(200, {
+          "Content-Type": "application/json; charset=utf-8",
+          ...SECURITY_HEADERS,
+          ...getCorsHeaders(req),
+        });
+        res.end();
+        return;
+      }
       sendJson(
         res,
         200,
@@ -331,8 +340,8 @@ export function createAppServer(options = {}) {
       return;
     }
 
-    if (req.method === "GET") {
-      serveStatic(url.pathname, res);
+    if (req.method === "GET" || req.method === "HEAD") {
+      serveStatic(url.pathname, res, req.method === "HEAD");
       return;
     }
 
