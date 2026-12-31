@@ -37,34 +37,45 @@ export function verifyAnalysisQuotes(originalText, analysis) {
     })
     .filter((item) => item && item.label);
 
-  const unclear = (analysis.unclear || [])
-    .map((item, idx) => {
-      const rawQuotes = Array.isArray(item.quotes)
-        ? item.quotes
-        : item.quote
-          ? [item.quote]
-          : [];
+  const verifyQuoteItems = (items, prefix) =>
+    (items || [])
+      .map((item, idx) => {
+        const rawQuotes = Array.isArray(item.quotes)
+          ? item.quotes
+          : item.quote
+            ? [item.quote]
+            : [];
 
-      const verifiedQuotes = rawQuotes
-        .map((q) => findExactQuote(originalText, q))
-        .filter(Boolean);
+        const verifiedQuotes = rawQuotes
+          .map((q) => findExactQuote(originalText, q))
+          .filter(Boolean);
 
-      return {
-        id: sanitizeId(item.id, `u${idx + 1}`),
-        label: String(item.label || "").trim(),
-        quotes: verifiedQuotes,
-        why: String(item.why || "Needs clarification before quoting.").trim(),
-      };
-    })
-    .filter((item) => item.label && item.quotes.length > 0);
+        return {
+          id: sanitizeId(item.id, `${prefix}${idx + 1}`),
+          label: String(item.label || "").trim(),
+          quotes: verifiedQuotes,
+          why: String(item.why || "Needs clarification before quoting.").trim(),
+        };
+      })
+      .filter((item) => item.label && item.quotes.length > 0);
 
+  const conflicts = verifyQuoteItems(analysis.conflicts, "x");
+  const unclear = verifyQuoteItems(analysis.unclear, "u");
+
+  const seenMissing = new Set();
   const missing = (analysis.missing || [])
     .map((item, idx) => ({
       id: sanitizeId(item.id, `m${idx + 1}`),
       label: String(item.label || "").trim(),
       tier: [1, 2, 3].includes(Number(item.tier)) ? Number(item.tier) : 2,
     }))
-    .filter((item) => item.label);
+    .filter((item) => {
+      if (!item.label) return false;
+      const key = item.label.toLowerCase();
+      if (seenMissing.has(key)) return false;
+      seenMissing.add(key);
+      return true;
+    });
 
   const advice = (analysis.advice || [])
     .map((item, idx) => ({
@@ -73,16 +84,26 @@ export function verifyAnalysisQuotes(originalText, analysis) {
     }))
     .filter((item) => item.text);
 
+  const seenQuestions = new Set();
   const questions = (analysis.questions || [])
     .map((item, idx) => ({
       id: sanitizeId(item.id, `q${idx + 1}`),
       text: String(item.text || "").trim(),
       tier: [1, 2, 3].includes(Number(item.tier)) ? Number(item.tier) : 2,
     }))
-    .filter((item) => item.text);
+    .filter((item) => {
+      if (!item.text) return false;
+      const key = item.text.toLowerCase();
+      if (seenQuestions.has(key)) return false;
+      seenQuestions.add(key);
+      return true;
+    })
+    .sort((a, b) => a.tier - b.tier)
+    .slice(0, 7);
 
   return {
     confirmed,
+    conflicts,
     unclear,
     missing,
     advice,

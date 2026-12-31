@@ -2,27 +2,34 @@ import { routeRequest } from "./router.js";
 import { verifyAnalysisQuotes } from "./verifier.js";
 import { retrieveRagContext, formatRagPromptBlock } from "./rag.js";
 
-const SYSTEM_PROMPT = `You are TARK, an expert technical project scoping assistant.
-Your job is to turn any raw client message (email, DM, WhatsApp, or brief) into an accurate, actionable scoping breakdown.
+const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
+const FALLBACK_GEMINI_MODEL = "gemini-2.5-flash";
+const DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b";
 
-How to analyze:
-1. Read the client message AND the Retrieved Scoping Playbooks provided below.
-2. Extract ONLY explicitly stated requirements or explicit exclusions into "confirmed".
+const SYSTEM_PROMPT = `You are BriefReady, an expert project scoping assistant.
+Analyze the entire client message and turn it into an accurate, actionable scoping breakdown.
+
+Rules:
+1. Extract ALL explicitly stated requirements, constraints, budgets, timelines, existing assets, and explicit exclusions into "confirmed" (even if a budget or timeline is approximate and also flagged in "unclear").
    - Every "quote" MUST be an exact, verbatim substring from the client message.
-   - Mark explicit exclusions (e.g., "no login needed", "without blog") with "polarity": "excluded".
-3. Flag vague/subjective terms (e.g., "modern", "clean", "quickly", "simple", "soon") and scope contradictions (e.g., "3 pages" + "full shop & subscriptions") into "unclear" with exact "quotes" and a 1-sentence "why".
-4. Use the Retrieved Scoping Playbooks to identify critical "missing" decisions that the client did NOT mention (do not repeat items already confirmed in the message).
-   - Tier 1 = critical for quoting/timeline, Tier 2 = important functional detail, Tier 3 = visual/nice-to-have.
-5. Write practical "advice" for the freelancer/agency (suggestions, not client requirements).
-6. Draft clear, polite "questions" for the client prioritized by tier (1, 2, 3).
+   - Mark explicit exclusions (e.g., "no login needed", "No online fees for now") with "polarity": "excluded".
+2. Flag direct contradictions or incompatible choices in "conflicts", each with exact "quotes" from the message and a 1-sentence "why".
+3. Flag vague/subjective terms (including vague scope/platform/action words), ambiguous timelines/budgets, and impossible guarantees in "unclear", each with exact "quotes" and a 1-sentence "why".
+4. List "missing" details that the project clearly needs to be scoped/quoted, ONLY if the client has NOT already answered them in the message.
+   - Never mark as missing anything already answered (e.g., budget, page count, timeline, assets, exclusions).
+   - Never invent features or requirements the client did not raise. No duplicates.
+   - Tier 1 = blocker for quoting/timeline, Tier 2 = important functional detail, Tier 3 = nice-to-have.
+5. Draft at most 7 "questions" for the client:
+   - Strictly ONE single question per item (never combine two questions with "and").
+   - Plain language, no jargon, blockers (Tier 1) first, then Tier 2, then Tier 3. No duplicates.
 
 Return ONLY valid JSON with this exact schema:
 {
   "confirmed": [{ "id": "c1", "label": "Short requirement label", "quote": "exact substring from client message", "polarity": "requested" | "excluded" }],
-  "unclear": [{ "id": "u1", "label": "Short unclear/contradiction label", "quotes": ["exact substring"], "why": "1-sentence explanation" }],
+  "conflicts": [{ "id": "x1", "label": "Short conflict label", "quotes": ["exact substring"], "why": "1-sentence explanation" }],
+  "unclear": [{ "id": "u1", "label": "Short unclear/guarantee label", "quotes": ["exact substring"], "why": "1-sentence explanation" }],
   "missing": [{ "id": "m1", "label": "Missing decision", "tier": 1 | 2 | 3 }],
-  "advice": [{ "id": "a1", "text": "Actionable scoping advice (not a client requirement)" }],
-  "questions": [{ "id": "q1", "text": "Clear question for the client", "tier": 1 | 2 | 3 }]
+  "questions": [{ "id": "q1", "text": "Plain-language question asking one thing", "tier": 1 | 2 | 3 }]
 }`;
 
 function buildHeuristicAnalysis(text, route, retrieved = []) {
@@ -220,71 +227,138 @@ function extractJsonObject(rawText) {
   return JSON.parse(cleaned);
 }
 
-const AI_TIMEOUT_MS = 25_000;
+function describeProviderError(providerName, err) {
+  const status = err?.status;
+  if (err?.isTimeout) {
+    return `${providerName} API request timed out. This is an upstream ${providerName} latency/availability issue, not an application bug.`;
+  }
+  if (status === 503) {
+    return `${providerName} servers are temporarily overloaded (HTTP 503). This is an upstream ${providerName} service issue, not an application bug.`;
+  }
+  if (status === 429) {
+    return `${providerName} API rate limit or quota exceeded (HTTP 429). This is an upstream ${providerName} limit, not an application bug.`;
+  }
+  if (status === 401 || status === 403) {
+    return `${providerName} API key was rejected (HTTP ${status}). Please check the configured ${providerName} API key.`;
+  }
+  if (status === 404) {
+    return `${providerName} model was not found (HTTP 404). This is an upstream ${providerName} model availability issue.`;
+  }
+  if (status) {
+    return `${providerName} API failed (HTTP ${status}). This is an upstream ${providerName} service issue, not an application bug.`;
+  }
+  return err?.publicMessage || `${providerName} API failed due to an upstream provider error.`;
+}
 
-async function callGemini(text, route, ragBlock, ragIds, apiKey) {
+const AI_TIMEOUT_MS = 90_000;
+
+async function callGemini(text, route, apiKey, modelOverride = null) {
   const model =
-    route.tier === "fast"
-      ? process.env.GEMINI_FAST_MODEL || "gemini-2.5-flash"
-      : process.env.GEMINI_STRONG_MODEL || "gemini-2.5-pro";
+    modelOverride || process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
 
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
-  const res = await fetch(url, {
-    method: "POST",
-    signal: AbortSignal.timeout(AI_TIMEOUT_MS),
-    headers: {
-      "Content-Type": "application/json",
-      "x-goog-api-key": apiKey,
-    },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-      contents: [
-        {
-          role: "user",
-          parts: [
+  let res;
+  const maxAttempts = 2;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      res = await fetch(url, {
+        method: "POST",
+        signal: AbortSignal.timeout(AI_TIMEOUT_MS),
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+          contents: [
             {
-              text: `Active checklists: ${route.checklists.join(", ")}\n\nRetrieved Scoping Playbooks (RAG):\n${ragBlock}\n\nClient message:\n${text}`,
+              role: "user",
+              parts: [
+                {
+                  text: `Client message:\n${text}`,
+                },
+              ],
             },
           ],
-        },
-      ],
-      generationConfig: {
-        temperature: 0.2,
-        responseMimeType: "application/json",
-      },
-    }),
-  });
+          generationConfig: {
+            responseMimeType: "application/json",
+          },
+        }),
+      });
+    } catch (fetchErr) {
+      const isTimeout = fetchErr?.name === "TimeoutError" || fetchErr?.name === "AbortError";
+      const err = new Error(isTimeout ? "Gemini API request timed out." : `Gemini network error: ${fetchErr.message}`);
+      err.isProviderError = true;
+      err.isTimeout = isTimeout;
+      err.publicMessage = isTimeout
+        ? "Gemini API request timed out. This is an upstream Gemini latency/availability issue, not an application bug."
+        : "Could not reach Google Gemini servers. This is an upstream network/provider issue, not an application bug.";
+      throw err;
+    }
+
+    if (res.status === 503 && attempt < maxAttempts) {
+      console.warn(`[TARK Gemini] HTTP 503 on attempt ${attempt}, retrying once in 2s...`);
+      await new Promise((r) => setTimeout(r, 2000));
+      continue;
+    }
+    break;
+  }
 
   if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    console.error(`[TARK Gemini] HTTP ${res.status} (${model}): ${errText.slice(0, 500)}`);
     const err = new Error(`Gemini API error (${res.status})`);
     err.status = res.status;
+    err.isProviderError = true;
+    err.publicMessage = `AI request failed (HTTP ${res.status} for model ${model}).`;
     throw err;
   }
 
   const json = await res.json();
+  const usage = json?.usageMetadata || {};
+  const promptTokens = Number(usage.promptTokenCount || 0);
+  const outputTokens = Number(usage.candidatesTokenCount || 0);
+  const totalTokens = Number(usage.totalTokenCount || promptTokens + outputTokens);
+  console.log(
+    `[TARK Gemini] HTTP ${res.status} | model=${model} | inputTokens=${promptTokens} | outputTokens=${outputTokens} | totalTokens=${totalTokens}`
+  );
+
   const rawContent = json?.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!rawContent) {
-    throw new Error("Gemini API returned empty content.");
+    const err = new Error("Gemini API returned empty content.");
+    err.isProviderError = true;
+    err.publicMessage = "AI provider returned an empty response.";
+    throw err;
   }
 
-  const parsed = extractJsonObject(rawContent);
+  let parsed;
+  try {
+    parsed = extractJsonObject(rawContent);
+  } catch {
+    const err = new Error("Gemini API returned invalid JSON.");
+    err.isProviderError = true;
+    err.publicMessage = "AI provider returned invalid JSON.";
+    throw err;
+  }
+
   parsed.meta = {
     mockMode: false,
     provider: "gemini",
     model,
     routerReason: route.routerReason,
     checklists: route.checklists,
-    ragDocs: ragIds,
+    tokens: {
+      input: promptTokens,
+      output: outputTokens,
+      total: totalTokens,
+    },
   };
   return parsed;
 }
 
 async function callGroq(text, route, ragBlock, ragIds, apiKey) {
-  const model =
-    route.tier === "fast"
-      ? process.env.GROQ_FAST_MODEL || "llama-3.1-8b-instant"
-      : process.env.GROQ_STRONG_MODEL || "llama-3.3-70b-versatile";
+  const model = process.env.GROQ_MODEL?.trim() || DEFAULT_GROQ_MODEL;
 
   const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
@@ -295,13 +369,12 @@ async function callGroq(text, route, ragBlock, ragIds, apiKey) {
     },
     body: JSON.stringify({
       model,
-      temperature: 0.2,
       response_format: { type: "json_object" },
       messages: [
         { role: "system", content: SYSTEM_PROMPT },
         {
           role: "user",
-          content: `Active checklists: ${route.checklists.join(", ")}\n\nRetrieved Scoping Playbooks (RAG):\n${ragBlock}\n\nClient message:\n${text}`,
+          content: `Client message:\n${text}`,
         },
       ],
     }),
@@ -310,16 +383,37 @@ async function callGroq(text, route, ragBlock, ragIds, apiKey) {
   if (!res.ok) {
     const err = new Error(`Groq API error (${res.status})`);
     err.status = res.status;
+    err.isProviderError = true;
+    err.publicMessage = `AI request failed (HTTP ${res.status} for model ${model}).`;
     throw err;
   }
 
   const json = await res.json();
+  const usage = json?.usage || {};
+  const promptTokens = Number(usage.prompt_tokens || 0);
+  const outputTokens = Number(usage.completion_tokens || 0);
+  const totalTokens = Number(usage.total_tokens || promptTokens + outputTokens);
+  console.log(
+    `[TARK Groq] HTTP ${res.status} | model=${model} | inputTokens=${promptTokens} | outputTokens=${outputTokens} | totalTokens=${totalTokens}`
+  );
+
   const rawContent = json?.choices?.[0]?.message?.content;
   if (!rawContent) {
-    throw new Error("Groq API returned empty content.");
+    const err = new Error("Groq API returned empty content.");
+    err.isProviderError = true;
+    err.publicMessage = "AI provider returned an empty response.";
+    throw err;
   }
 
-  const parsed = extractJsonObject(rawContent);
+  let parsed;
+  try {
+    parsed = extractJsonObject(rawContent);
+  } catch {
+    const err = new Error("Groq API returned invalid JSON.");
+    err.isProviderError = true;
+    err.publicMessage = "AI provider returned invalid JSON.";
+    throw err;
+  }
   parsed.meta = {
     mockMode: false,
     provider: "groq",
@@ -353,40 +447,69 @@ export async function analyzeRequest(text) {
   const ragIds = retrieved.map((r) => r.doc.id);
   const ragMs = Math.max(1, Math.round(performance.now() - ragStart));
 
-  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  const geminiKeys = [
+    process.env.GEMINI_API_KEY?.trim(),
+    process.env.GEMINI_API_KEY_2?.trim(),
+  ].filter((k, idx, arr) => k && arr.indexOf(k) === idx);
   const groqKey = process.env.GROQ_API_KEY?.trim();
 
   let rawAnalysis;
-  let failoverReason = null;
 
   const aiStart = performance.now();
-  if (geminiKey) {
-    try {
-      rawAnalysis = await callGemini(text, route, ragBlock, ragIds, geminiKey);
-    } catch (geminiErr) {
-      failoverReason = geminiErr.message;
-      console.warn("[TARK analyzer] Gemini failed, failing over to Groq:", geminiErr.message);
+  if (geminiKeys.length > 0) {
+    let lastGeminiErr = null;
+    const geminiModels = [
+      process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL,
+      FALLBACK_GEMINI_MODEL,
+    ].filter((m, idx, arr) => m && arr.indexOf(m) === idx);
+
+    outer: for (let i = 0; i < geminiKeys.length; i++) {
+      for (const modelName of geminiModels) {
+        try {
+          rawAnalysis = await callGemini(text, route, geminiKeys[i], modelName);
+          if (i > 0) rawAnalysis.meta.failoverFrom = "gemini-primary-key";
+          else if (modelName !== geminiModels[0]) rawAnalysis.meta.failoverFrom = geminiModels[0];
+          lastGeminiErr = null;
+          break outer;
+        } catch (err) {
+          lastGeminiErr = err;
+          console.warn(`[TARK analyzer] Gemini key #${i + 1} (${modelName}) failed:`, err.message);
+          // Only try another model on 503/404; on 401/403/429 move to next key
+          if (err.status && ![503, 404].includes(err.status)) break;
+        }
+      }
+    }
+
+    if (lastGeminiErr) {
+      const geminiReason = describeProviderError("Gemini", lastGeminiErr);
       if (groqKey) {
+        console.warn("[TARK analyzer] All Gemini keys failed, failing over to Groq.");
         try {
           rawAnalysis = await callGroq(text, route, ragBlock, ragIds, groqKey);
           rawAnalysis.meta.failoverFrom = "gemini";
         } catch (groqErr) {
-          console.warn("[TARK analyzer] Groq also failed, using heuristic:", groqErr.message);
-          rawAnalysis = buildHeuristicAnalysis(text, route, retrieved);
-          rawAnalysis.meta.fallbackReason = `${geminiErr.message} | ${groqErr.message}`;
+          const groqReason = describeProviderError("Groq", groqErr);
+          const err = new Error(`Both Gemini and Groq failed: ${geminiReason} | ${groqReason}`);
+          err.isProviderError = true;
+          err.publicMessage = `${geminiReason} Fallback Groq also failed: ${groqReason}`;
+          throw err;
         }
       } else {
-        rawAnalysis = buildHeuristicAnalysis(text, route, retrieved);
-        rawAnalysis.meta.fallbackReason = geminiErr.message;
+        const err = new Error(geminiReason);
+        err.isProviderError = true;
+        err.publicMessage = geminiReason;
+        throw err;
       }
     }
   } else if (groqKey) {
     try {
       rawAnalysis = await callGroq(text, route, ragBlock, ragIds, groqKey);
     } catch (groqErr) {
-      console.warn("[TARK analyzer] Groq failed, using heuristic:", groqErr.message);
-      rawAnalysis = buildHeuristicAnalysis(text, route, retrieved);
-      rawAnalysis.meta.fallbackReason = groqErr.message;
+      const groqReason = describeProviderError("Groq", groqErr);
+      const err = new Error(groqReason);
+      err.isProviderError = true;
+      err.publicMessage = groqReason;
+      throw err;
     }
   } else {
     rawAnalysis = buildHeuristicAnalysis(text, route, retrieved);
@@ -401,7 +524,6 @@ export async function analyzeRequest(text) {
 
   verified.meta = {
     ...verified.meta,
-    ...(failoverReason ? { failoverReason } : {}),
     timings: {
       routingMs,
       ragMs,

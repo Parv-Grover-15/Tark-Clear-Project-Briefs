@@ -171,11 +171,9 @@ const collapseSidebarBtn = document.getElementById("collapse-sidebar-btn");
 const openSidebarBtn = document.getElementById("open-sidebar-btn");
 const newChatBtn = document.getElementById("new-chat-btn");
 const historyListEl = document.getElementById("history-list");
-const replayIntroBtn = document.getElementById("replay-intro-btn");
 const openSettingsBtn = document.getElementById("open-settings-btn");
 const settingsModal = document.getElementById("settings-modal");
 const closeSettingsBtn = document.getElementById("close-settings-btn");
-const modalReplayBtn = document.getElementById("modal-replay-btn");
 const clearHistoryBtn = document.getElementById("clear-history-btn");
 
 const topbarSessionLabel = document.getElementById("topbar-session-label");
@@ -372,7 +370,7 @@ function renderHighlightedRequest(session) {
     const off = findOffsets(text, c.quote);
     if (off) spans.push({ ...off, kind: "confirmed", id: c.id });
   }
-  for (const u of analysis.unclear || []) {
+  for (const u of [...(analysis.conflicts || []), ...(analysis.unclear || [])]) {
     for (const q of u.quotes || []) {
       const off = findOffsets(text, q);
       if (off) spans.push({ ...off, kind: "unclear", id: u.id });
@@ -425,7 +423,8 @@ function parseTbcItem(item) {
 function renderExtractedScope(session) {
   const { analysis } = session;
   const confirmed = analysis.confirmed || [];
-  const unclear = analysis.unclear || [];
+  const conflicts = (analysis.conflicts || []).map((c) => ({ ...c, isConflict: true }));
+  const unclear = [...conflicts, ...(analysis.unclear || [])];
   const missing = [...(analysis.missing || [])].sort((a, b) => a.tier - b.tier);
   const advice = analysis.advice || [];
 
@@ -758,12 +757,6 @@ closeSettingsBtn.addEventListener("click", () =>
 );
 settingsModal.addEventListener("click", (e) => {
   if (e.target === settingsModal) settingsModal.classList.add("hidden");
-});
-
-replayIntroBtn.addEventListener("click", playIntroAnimation);
-modalReplayBtn.addEventListener("click", () => {
-  settingsModal.classList.add("hidden");
-  playIntroAnimation();
 });
 
 clearHistoryBtn.addEventListener("click", () => {

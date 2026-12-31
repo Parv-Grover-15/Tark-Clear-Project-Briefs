@@ -69,7 +69,7 @@ const AI_TIMEOUT_MS = 25_000;
 const MAX_CONTEXT_CHARS = 4000;
 
 async function callGeminiChat(systemPrompt, messages, question, apiKey) {
-  const model = process.env.GEMINI_FAST_MODEL || "gemini-2.5-flash";
+  const model = process.env.GEMINI_FAST_MODEL || "gemini-3.8-flash";
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
   const contents = [
@@ -90,7 +90,6 @@ async function callGeminiChat(systemPrompt, messages, question, apiKey) {
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: systemPrompt }] },
       contents,
-      generationConfig: { temperature: 0.3 },
     }),
   });
 
@@ -102,7 +101,7 @@ async function callGeminiChat(systemPrompt, messages, question, apiKey) {
 }
 
 async function callGroqChat(systemPrompt, messages, question, apiKey) {
-  const model = process.env.GROQ_FAST_MODEL || "llama-3.1-8b-instant";
+  const model = process.env.GROQ_MODEL?.trim() || "openai/gpt-oss-120b";
   const chatMessages = [
     { role: "system", content: systemPrompt },
     ...messages.slice(-8).map((m) => ({
@@ -119,7 +118,7 @@ async function callGroqChat(systemPrompt, messages, question, apiKey) {
       "Content-Type": "application/json",
       Authorization: `Bearer ${apiKey}`,
     },
-    body: JSON.stringify({ model, temperature: 0.3, messages: chatMessages }),
+    body: JSON.stringify({ model, messages: chatMessages }),
   });
 
   if (!res.ok) throw new Error(`Groq chat error (${res.status})`);
@@ -174,14 +173,23 @@ ${JSON.stringify({
 Retrieved Domain Playbooks (RAG):
 ${ragBlock}`;
 
-  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  const geminiKeys = [
+    process.env.GEMINI_API_KEY?.trim(),
+    process.env.GEMINI_API_KEY_2?.trim(),
+  ].filter((k, idx, arr) => k && arr.indexOf(k) === idx);
   const groqKey = process.env.GROQ_API_KEY?.trim();
 
   let result;
-  if (geminiKey) {
-    try {
-      result = await callGeminiChat(systemPrompt, safeMessages, question, geminiKey);
-    } catch {
+  if (geminiKeys.length > 0) {
+    for (const key of geminiKeys) {
+      try {
+        result = await callGeminiChat(systemPrompt, safeMessages, question, key);
+        break;
+      } catch {
+        // try next key
+      }
+    }
+    if (!result) {
       if (groqKey) {
         try {
           result = await callGroqChat(systemPrompt, safeMessages, question, groqKey);

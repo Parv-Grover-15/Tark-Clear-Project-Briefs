@@ -194,7 +194,9 @@ export function createAppServer(options = {}) {
     }
 
     if (req.method === "GET" && url.pathname === "/api/health") {
-      const hasGemini = Boolean(process.env.GEMINI_API_KEY?.trim());
+      const hasGemini = Boolean(
+        process.env.GEMINI_API_KEY?.trim() || process.env.GEMINI_API_KEY_2?.trim()
+      );
       const hasGroq = Boolean(process.env.GROQ_API_KEY?.trim());
       sendJson(
         res,
@@ -267,7 +269,10 @@ export function createAppServer(options = {}) {
           return;
         }
         console.error("[TARK /api/analyze error]", err);
-        sendJson(res, 500, { error: "Internal server error while analyzing request." });
+        const status = err.isProviderError ? 502 : 500;
+        const message =
+          err.publicMessage || "Internal server error while analyzing request.";
+        sendJson(res, status, { error: message }, {}, req);
       }
       return;
     }
@@ -334,7 +339,7 @@ export function createAppServer(options = {}) {
     sendJson(res, 405, { error: "Method not allowed." }, {}, req);
   });
 
-  server.requestTimeout = 30_000;
+  server.requestTimeout = 120_000;
   return server;
 }
 

@@ -7,6 +7,10 @@ import { analyzeRequest } from "../server/analyzer.js";
 import { handleFollowUpChat } from "../server/chat.js";
 import { createAppServer } from "../server/index.js";
 
+// Keep unit/integration tests offline without calling external AI APIs or consuming tokens
+delete process.env.GEMINI_API_KEY;
+delete process.env.GROQ_API_KEY;
+
 test("1. Quote Verifier drops invented or paraphrased quotes before Confirmed/Unclear", () => {
   const original = "Hi! We need a menu page and contact form for our bakery.";
   const raw = {
