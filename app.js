@@ -1,117 +1,6 @@
 const MAX_CHARS = 4000;
 const STORAGE_KEY = "tark:chat:v1";
 
-const SAMPLES = {
-  bakery: {
-    text: "Hi! We need a modern website for our bakery quickly. Must have a menu page and contact form. Thanks!",
-    data: {
-      confirmed: [
-        { id: "c1", label: "Bakery website", quote: "website for our bakery", polarity: "requested" },
-        { id: "c2", label: "Menu page", quote: "menu page", polarity: "requested" },
-        { id: "c3", label: "Contact form", quote: "contact form", polarity: "requested" },
-      ],
-      unclear: [
-        { id: "u1", label: "Design style ('modern')", quotes: ["modern"], why: "Vague aesthetic term; could mean minimal, rustic, or editorial." },
-        { id: "u2", label: "Timeline ('quickly')", quotes: ["quickly"], why: "No concrete launch date or deadline specified." },
-      ],
-      missing: [
-        { id: "m1", label: "Budget range", tier: 1 },
-        { id: "m2", label: "Exact launch deadline", tier: 1 },
-        { id: "m3", label: "Page count and content readiness (photos, copy, menu items)", tier: 1 },
-        { id: "m4", label: "Online ordering or pickup/delivery support", tier: 2 },
-        { id: "m5", label: "Domain and hosting setup", tier: 2 },
-        { id: "m6", label: "Brand colors, typography, and visual references", tier: 3 },
-      ],
-      advice: [
-        { id: "a1", text: "Confirm whether the menu is a static page, downloadable PDF, or needs a CMS for daily updates." },
-        { id: "a2", text: "Clarify if the contact form needs spam protection and where submissions should be emailed." },
-      ],
-      questions: [
-        { id: "q1", text: "What is your target launch date?", tier: 1 },
-        { id: "q2", text: "What budget range are you working with for this project?", tier: 1 },
-        { id: "q3", text: "Do you already have photography, logo, and menu text ready?", tier: 1 },
-        { id: "q4", text: "Will customers only view the menu, or also order/pay online?", tier: 2 },
-        { id: "q5", text: "Can you share 2–3 bakery websites whose style you like?", tier: 3 },
-      ],
-      meta: {
-        mockMode: true,
-        model: "fast-preview",
-        routerReason: "17 words, 2 clauses (<=45 words & <=2 clauses)",
-        checklists: ["business-website"],
-      },
-    },
-  },
-  portfolio: {
-    text: "Hello! We need a clean portfolio site for our architecture studio with 5 case studies and a contact form. No login needed. Budget is $3,500 and we want to launch by May 15.",
-    data: {
-      confirmed: [
-        { id: "c1", label: "Architecture studio portfolio", quote: "portfolio site for our architecture studio", polarity: "requested" },
-        { id: "c2", label: "5 case studies", quote: "5 case studies", polarity: "requested" },
-        { id: "c3", label: "Contact form", quote: "contact form", polarity: "requested" },
-        { id: "c4", label: "User login / accounts", quote: "No login needed", polarity: "excluded" },
-        { id: "c5", label: "Budget: $3,500", quote: "Budget is $3,500", polarity: "requested" },
-        { id: "c6", label: "Target launch: May 15", quote: "launch by May 15", polarity: "requested" },
-      ],
-      unclear: [
-        { id: "u1", label: "Design direction ('clean')", quotes: ["clean"], why: "Subjective visual term; needs reference examples." },
-      ],
-      missing: [
-        { id: "m1", label: "High-res project photography and written case study copy readiness", tier: 1 },
-        { id: "m2", label: "Category filtering or CMS for adding future projects", tier: 2 },
-        { id: "m3", label: "Domain and hosting ownership", tier: 2 },
-      ],
-      advice: [
-        { id: "a1", text: "Architecture photography can be heavy—plan image compression and lazy loading early." },
-      ],
-      questions: [
-        { id: "q1", text: "Are the photos and written copy for all 5 case studies ready now?", tier: 1 },
-        { id: "q2", text: "Do you need a CMS to publish new case studies yourself later?", tier: 2 },
-        { id: "q3", text: "Which 2–3 studio portfolios best match the 'clean' look you have in mind?", tier: 3 },
-      ],
-      meta: {
-        mockMode: true,
-        model: "strong-preview",
-        routerReason: "32 words, 3 clauses (>2 clauses)",
-        checklists: ["portfolio"],
-      },
-    },
-  },
-  contradiction: {
-    text: "We want a simple 3 pages website for our coffee roastery, but also add a blog and shop with Stripe checkout, subscriptions, and customer accounts soon.",
-    data: {
-      confirmed: [
-        { id: "c1", label: "Coffee roastery website", quote: "website for our coffee roastery", polarity: "requested" },
-        { id: "c2", label: "Stripe checkout", quote: "Stripe checkout", polarity: "requested" },
-        { id: "c3", label: "Subscriptions", quote: "subscriptions", polarity: "requested" },
-        { id: "c4", label: "Customer accounts", quote: "customer accounts", polarity: "requested" },
-      ],
-      unclear: [
-        { id: "u1", label: "Scope contradiction (3 pages vs blog + shop)", quotes: ["3 pages", "add a blog and shop"], why: "A blog and full e-commerce store with subscriptions exceed a 3-page scope." },
-        { id: "u2", label: "Vague complexity & timeline ('simple', 'soon')", quotes: ["simple", "soon"], why: "Subscriptions and accounts are non-trivial and 'soon' has no date." },
-      ],
-      missing: [
-        { id: "m1", label: "Budget range for e-commerce + subscriptions", tier: 1 },
-        { id: "m2", label: "Number of products / coffee roast variants", tier: 1 },
-        { id: "m3", label: "Shipping zones, tax rules, and fulfillment workflow", tier: 2 },
-      ],
-      advice: [
-        { id: "a1", text: "Propose a phased launch: 3-page brand site first, then shop + subscriptions in Phase 2." },
-      ],
-      questions: [
-        { id: "q1", text: "Should the blog and online shop be part of the initial 3-page launch or Phase 2?", tier: 1 },
-        { id: "q2", text: "What is your budget range and target launch date?", tier: 1 },
-        { id: "q3", text: "How many products and subscription frequencies will you offer?", tier: 2 },
-      ],
-      meta: {
-        mockMode: true,
-        model: "strong-preview",
-        routerReason: "27 words, 2+ clauses ('but' split)",
-        checklists: ["e-commerce", "blog"],
-      },
-    },
-  },
-};
-
 function findOffsets(text, quote) {
   if (!text || !quote) return null;
   const idx = text.toLowerCase().indexOf(quote.toLowerCase());
@@ -411,15 +300,6 @@ function tierLabel(tier, isQuestion = false) {
   return isQuestion ? "Important" : "Medium";
 }
 
-function parseTbcItem(item) {
-  if (item.kind) return { kind: item.kind, text: item.text };
-  const missingMatch = item.text.match(/^\[Missing(?:\s*·\s*T\d)?\]\s*(.*)$/i);
-  if (missingMatch) return { kind: "missing", text: missingMatch[1] };
-  const unclearMatch = item.text.match(/^\[Unclear\]\s*(.*)$/i);
-  if (unclearMatch) return { kind: "unclear", text: unclearMatch[1] };
-  return { kind: "missing", text: item.text };
-}
-
 function renderExtractedScope(session) {
   const { analysis } = session;
   const confirmed = analysis.confirmed || [];
@@ -679,12 +559,7 @@ async function runAnalysis(text) {
         if (!isNetworkError) {
           throw err;
         }
-        const matchedSample = Object.values(SAMPLES).find(
-          (s) => s.text.trim() === trimmed
-        );
-        return matchedSample
-          ? structuredClone(matchedSample.data)
-          : buildPreviewForCustomText(text);
+        return buildPreviewForCustomText(text);
       }
     })();
 
@@ -874,18 +749,6 @@ clearDraftBtn.addEventListener("click", () => {
 analyzeForm.addEventListener("submit", (e) => {
   e.preventDefault();
   handleComposerSubmit();
-});
-
-document.querySelectorAll("[data-sample]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    const key = btn.getAttribute("data-sample");
-    if (SAMPLES[key]) {
-      state.draftText = SAMPLES[key].text;
-      requestInput.value = state.draftText;
-      updateCounter();
-      runAnalysis(state.draftText);
-    }
-  });
 });
 
 // History & Workspace Delegated Clicks
