@@ -69,8 +69,11 @@ const AI_TIMEOUT_MS = 25_000;
 const MAX_CONTEXT_CHARS = 4000;
 
 async function callGeminiChat(systemPrompt, messages, question, apiKey) {
-  const model = process.env.GEMINI_FAST_MODEL || "gemini-3.8-flash";
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const models = [
+    process.env.GEMINI_FAST_MODEL?.trim() || "gemini-2.5-flash",
+    "gemini-2.5-flash",
+    "gemini-2.0-flash",
+  ].filter((m, idx, arr) => m && arr.indexOf(m) === idx);
 
   const contents = [
     ...messages.slice(-8).map((m) => ({
@@ -80,24 +83,36 @@ async function callGeminiChat(systemPrompt, messages, question, apiKey) {
     { role: "user", parts: [{ text: question }] },
   ];
 
-  const res = await fetch(url, {
-    method: "POST",
-    signal: AbortSignal.timeout(AI_TIMEOUT_MS),
-    headers: {
-      "Content-Type": "application/json",
-      "x-goog-api-key": apiKey,
-    },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: systemPrompt }] },
-      contents,
-    }),
-  });
+  let lastErr = null;
+  for (const model of models) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const res = await fetch(url, {
+      method: "POST",
+      signal: AbortSignal.timeout(AI_TIMEOUT_MS),
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
+      },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents,
+      }),
+    });
 
-  if (!res.ok) throw new Error(`Gemini chat error (${res.status})`);
-  const json = await res.json();
-  const reply = json?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-  if (!reply) throw new Error("Empty Gemini chat reply");
-  return { reply, provider: "gemini", model };
+    if (!res.ok) {
+      lastErr = new Error(`Gemini chat error (${res.status})`);
+      if ([404, 503].includes(res.status)) continue;
+      throw lastErr;
+    }
+    const json = await res.json();
+    const reply = json?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+    if (!reply) {
+      lastErr = new Error("Empty Gemini chat reply");
+      continue;
+    }
+    return { reply, provider: "gemini", model };
+  }
+  throw lastErr || new Error("Gemini chat failed");
 }
 
 async function callGroqChat(systemPrompt, messages, question, apiKey) {

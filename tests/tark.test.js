@@ -231,3 +231,40 @@ test("10. Hardened static allowlist, security headers, and X-Forwarded-For spoof
     server.close();
   }
 });
+
+test("11. RAG metadata and advice are populated in analyzeRequest", async () => {
+  const result = await analyzeRequest(
+    "We need an e-commerce store with Stripe checkout and subscriptions."
+  );
+  assert.ok(Array.isArray(result.advice) && result.advice.length > 0);
+  assert.ok(Array.isArray(result.meta.ragDocs) && result.meta.ragDocs.includes("e-commerce"));
+});
+
+test("12. Quote Verifier validates conflicts and drops unverified conflict quotes", () => {
+  const original = "We need a 3-page site, plus add a blog and online shop.";
+  const verified = verifyAnalysisQuotes(original, {
+    confirmed: [],
+    conflicts: [
+      {
+        id: "x1",
+        label: "3-page site vs blog/shop",
+        quotes: ["3-page site", "blog and online shop"],
+        why: "A 3-page scope conflicts with adding a full blog and shop.",
+      },
+      {
+        id: "x2",
+        label: "Fake conflict",
+        quotes: ["nonexistent quote"],
+        why: "Should be dropped.",
+      },
+    ],
+    unclear: [],
+    missing: [],
+    advice: [],
+    questions: [],
+  });
+
+  assert.equal(verified.conflicts.length, 1);
+  assert.equal(verified.conflicts[0].id, "x1");
+  assert.deepEqual(verified.conflicts[0].quotes, ["3-page site", "blog and online shop"]);
+});

@@ -115,6 +115,9 @@
               <span class="pill-dot"></span>
               Mock data
             </span>
+            <button id="topbar-new-btn" type="button" class="topbar-new-btn hidden">
+              + New Brief
+            </button>
           </div>
         </header>
 
@@ -145,6 +148,29 @@
               TARK separates confirmed requirements from vague words and missing
               decisions—giving you an editable brief before you quote.
             </p>
+            <div class="sample-row" aria-label="Example client messages">
+              <button
+                type="button"
+                class="sample-chip"
+                data-sample-text="Hi! We need a website for our specialty coffee roastery with Stripe checkout, monthly coffee subscriptions, and customer accounts. No blog needed. Budget is around $3,500 and we want to launch by May 15."
+              >
+                Try: Coffee Roastery (E-commerce)
+              </button>
+              <button
+                type="button"
+                class="sample-chip"
+                data-sample-text="Hey, we need a simple 3-page modern website for our agency. Also add a blog and online shop with user accounts. No login needed for the brochure pages. Need it done quickly!"
+              >
+                Try: Vague &amp; Contradictory Scope
+              </button>
+              <button
+                type="button"
+                class="sample-chip"
+                data-sample-text="Looking for an iOS and Android mobile app for our wellness studio where clients can book appointments, get reminders, and pay a deposit. We have our logo ready."
+              >
+                Try: Mobile App + Booking
+              </button>
+            </div>
           </section>
 
           <!-- Live Backend Pipeline Progress + Skeleton -->
@@ -299,6 +325,20 @@
                 </div>
                 <div id="result-timing-foot" class="result-timing-foot"></div>
               </div>
+            </div>
+
+            <!-- Quick Follow-up Prompts -->
+            <div class="followup-prompts" aria-label="Suggested follow-up questions">
+              <span class="followup-label">Ask about this brief:</span>
+              <button type="button" class="followup-chip" data-followup-prompt="Why were those items flagged as unclear?">
+                Why are these unclear?
+              </button>
+              <button type="button" class="followup-chip" data-followup-prompt="Draft a polite, concise reply email to the client with these questions.">
+                Draft client reply
+              </button>
+              <button type="button" class="followup-chip" data-followup-prompt="How should I phase and estimate this project?">
+                How to phase &amp; quote?
+              </button>
             </div>
 
             <!-- Follow-up Chat Thread (User Right, AI Left) -->

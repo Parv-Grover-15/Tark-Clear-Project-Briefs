@@ -15,6 +15,11 @@
 - Replaced React + Tailwind + Express with **zero-dependency Vanilla JS + native Node.js `http`**, eliminating build-step overhead and external package bloat while keeping the exact 3-stage pipeline (Router → RAG + AI → Quote Verifier) and interactive quote highlighting.
 - Evolved the static 3-column mockup into a **WhatsApp/Instagram-style chat flow** (client message on right, structured 2-column brief on left) plus **follow-up AI Q&A (`POST /api/chat`)** on the same brief.
 
+## Committed Improvements for Round 3
+1. **Interactive Scope-to-Estimate & Phasing Engine:** Turning checked `Confirmed Scope` items and `RAG` playbook complexity weights into live effort bands (MVP vs Phase 2), timeline ranges, and a client-ready proposal/reply draft—not just a static checklist.
+2. **Multi-Turn Brief Refinement Loop:** Allowing the user to paste a client's reply to the generated questions and automatically re-verify & reconcile the brief—moving answered `Missing Details` / `Needs Clarity` items into `Confirmed Scope` with updated quote citations and diffed history.
+3. **Shareable Read-Only Brief Links & Structured Exports:** Generating clean, versioned read-only brief links (with token/hash state or lightweight persistence) and formatted PDF/Markdown deliverables so agencies and clients can sign off on scope before work begins.
+
 ## Running Locally & Tests
 ```bash
 # Optional: copy .env.example to .env and add GEMINI_API_KEY / GROQ_API_KEY

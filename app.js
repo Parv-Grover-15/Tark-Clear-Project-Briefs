@@ -67,6 +67,7 @@ const clearHistoryBtn = document.getElementById("clear-history-btn");
 
 const topbarSessionLabel = document.getElementById("topbar-session-label");
 const mockBadge = document.getElementById("mock-badge");
+const topbarNewBtn = document.getElementById("topbar-new-btn");
 const welcomeStage = document.getElementById("welcome-stage");
 const skeletonState = document.getElementById("skeleton-state");
 const pipelineBar = document.getElementById("pipeline-bar");
@@ -344,7 +345,10 @@ function renderExtractedScope(session) {
           (item) => `
       <li>
         <button type="button" class="scope-item ${state.activeHighlightId === item.id ? "is-active" : ""}" data-select-id="${escapeHtml(item.id)}">
-          <div class="scope-label">${escapeHtml(item.label)}</div>
+          <div class="scope-item-row">
+            <div class="scope-label">${escapeHtml(item.label)}</div>
+            ${item.isConflict ? '<span class="badge-conflict">Conflict</span>' : ""}
+          </div>
           <p class="scope-why">${escapeHtml(item.why)}</p>
           ${(item.quotes || [])
             .map((q) => `<p class="scope-quote">&ldquo;${escapeHtml(q)}&rdquo;</p>`)
@@ -369,9 +373,11 @@ function renderExtractedScope(session) {
         .join("")
     : `<li class="scope-item" style="cursor:default;opacity:0.65">No missing details flagged.</li>`;
 
-  adviceListEl.innerHTML = advice
-    .map((item) => `<li class="advice-item">${escapeHtml(item.text)}</li>`)
-    .join("");
+  adviceListEl.innerHTML = advice.length
+    ? advice
+        .map((item) => `<li class="advice-item">${escapeHtml(item.text)}</li>`)
+        .join("")
+    : `<li class="scope-item" style="cursor:default;opacity:0.65">Lock down Tier 1 missing items before sending a fixed quote.</li>`;
 }
 
 function renderEditableBrief(session) {
@@ -427,6 +433,7 @@ function renderWorkspace() {
   if (!session) {
     topbarSessionLabel.textContent = "New Project Brief";
     mockBadge.classList.add("hidden");
+    topbarNewBtn.classList.add("hidden");
     resultsWrap.classList.add("hidden");
     welcomeStage.classList.remove("hidden");
     chatThreadEl.innerHTML = "";
@@ -435,6 +442,7 @@ function renderWorkspace() {
 
   topbarSessionLabel.textContent = session.title;
   mockBadge.classList.toggle("hidden", !session.analysis.meta?.mockMode);
+  topbarNewBtn.classList.remove("hidden");
   welcomeStage.classList.add("hidden");
   resultsWrap.classList.remove("hidden");
 
@@ -615,14 +623,17 @@ function toggleSidebar(collapse) {
 collapseSidebarBtn.addEventListener("click", () => toggleSidebar(true));
 openSidebarBtn.addEventListener("click", () => toggleSidebar(false));
 
-newChatBtn.addEventListener("click", () => {
+function startNewBrief() {
   state.activeSessionId = null;
   state.activeHighlightId = null;
   showError("");
   saveState();
   renderWorkspace();
   if (window.innerWidth <= 900) toggleSidebar(true);
-});
+}
+
+newChatBtn.addEventListener("click", startNewBrief);
+topbarNewBtn.addEventListener("click", startNewBrief);
 
 openSettingsBtn.addEventListener("click", () =>
   settingsModal.classList.remove("hidden")
@@ -672,6 +683,12 @@ async function sendFollowUpMessage(questionText) {
   analyzeBtn.disabled = true;
   analyzeBtnLabel.textContent = "Thinking...";
 
+  const pendingBubble = document.createElement("div");
+  pendingBubble.className = "chat-bubble is-assistant";
+  pendingBubble.innerHTML = '<span class="chat-bubble-meta">TARK AI</span><div style="opacity:0.65">Thinking...</div>';
+  chatThreadEl.appendChild(pendingBubble);
+  chatScroll.scrollTop = chatScroll.scrollHeight;
+
   try {
     let data;
     try {
@@ -709,6 +726,7 @@ async function sendFollowUpMessage(questionText) {
     renderChatThread(session);
     chatScroll.scrollTop = chatScroll.scrollHeight;
   } catch (err) {
+    pendingBubble.remove();
     showError(err.message || "Unable to get AI reply.");
   } finally {
     analyzeBtn.disabled = false;
@@ -753,6 +771,24 @@ analyzeForm.addEventListener("submit", (e) => {
 
 // History & Workspace Delegated Clicks
 document.addEventListener("click", (e) => {
+  const sampleChip = e.target.closest("[data-sample-text]");
+  if (sampleChip) {
+    const sampleText = sampleChip.getAttribute("data-sample-text") || "";
+    state.draftText = sampleText;
+    requestInput.value = sampleText;
+    updateCounter();
+    saveState();
+    runAnalysis(sampleText);
+    return;
+  }
+
+  const followupChip = e.target.closest("[data-followup-prompt]");
+  if (followupChip) {
+    const promptText = followupChip.getAttribute("data-followup-prompt") || "";
+    sendFollowUpMessage(promptText);
+    return;
+  }
+
   const sessionBtn = e.target.closest("[data-session-id]");
   if (sessionBtn) {
     state.activeSessionId = sessionBtn.getAttribute("data-session-id");
@@ -793,9 +829,10 @@ document.addEventListener("click", (e) => {
   if (selectBtn) {
     const session = getActiveSession();
     if (!session) return;
-    state.activeHighlightId =
+    const clickedId =
       selectBtn.getAttribute("data-select-id") ||
       selectBtn.getAttribute("data-id");
+    state.activeHighlightId = state.activeHighlightId === clickedId ? null : clickedId;
     renderHighlightedRequest(session);
     renderExtractedScope(session);
     return;
@@ -834,11 +871,30 @@ addQuestionBtn.addEventListener("click", () => {
   renderEditableBrief(session);
 });
 
+async function copyToClipboard(text) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return;
+    } catch {
+      // fall back to execCommand below
+    }
+  }
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.select();
+  document.execCommand("copy");
+  document.body.removeChild(ta);
+}
+
 copyBriefBtn.addEventListener("click", async () => {
   const session = getActiveSession();
   if (!session) return;
   const confirmed = (session.analysis?.confirmed || []).filter((c) => c.checked !== false);
-  const unclear = session.analysis?.unclear || [];
+  const unclear = [...(session.analysis?.conflicts || []), ...(session.analysis?.unclear || [])];
   const missing = session.analysis?.missing || [];
   const lines = [
     "CONFIRMED SCOPE",
@@ -856,7 +912,7 @@ copyBriefBtn.addEventListener("click", async () => {
       ? missing.map((m) => `- [Priority ${m.tier}] ${m.label}`)
       : ["- None"]),
   ];
-  await navigator.clipboard.writeText(lines.join("\n"));
+  await copyToClipboard(lines.join("\n"));
   copyBriefBtn.textContent = "Copied!";
   setTimeout(() => (copyBriefBtn.textContent = "Copy Brief"), 1600);
 });
@@ -865,9 +921,9 @@ copyMdBtn.addEventListener("click", async () => {
   const session = getActiveSession();
   if (!session) return;
   const confirmed = session.analysis?.confirmed || [];
-  const unclear = session.analysis?.unclear || [];
+  const unclear = [...(session.analysis?.conflicts || []), ...(session.analysis?.unclear || [])];
   const missing = session.analysis?.missing || [];
-  const sortedQ = [...session.questions].sort((a, b) => a.tier - b.tier);
+  const sortedQ = [...session.questions].filter((q) => q.text?.trim()).sort((a, b) => a.tier - b.tier);
   const lines = [
     `# Project Brief: ${session.title}`,
     "",
@@ -891,7 +947,7 @@ copyMdBtn.addEventListener("click", async () => {
       ? sortedQ.map((q, i) => `${i + 1}. **[${tierLabel(q.tier, true)}]** ${q.text}`)
       : ["No open questions."]),
   ];
-  await navigator.clipboard.writeText(lines.join("\n"));
+  await copyToClipboard(lines.join("\n"));
   copyMdBtn.textContent = "Copied!";
   setTimeout(() => (copyMdBtn.textContent = "Markdown"), 1600);
 });
@@ -900,7 +956,7 @@ copyWaBtn.addEventListener("click", async () => {
   const session = getActiveSession();
   if (!session) return;
   const confirmed = (session.analysis?.confirmed || []).filter((c) => c.checked !== false);
-  const sortedQ = [...session.questions].sort((a, b) => a.tier - b.tier);
+  const sortedQ = [...session.questions].filter((q) => q.text?.trim()).sort((a, b) => a.tier - b.tier);
   const lines = [
     "Hi! Thanks for sharing your project details. Here is a quick summary of what we have so far:",
     "",
@@ -914,7 +970,7 @@ copyWaBtn.addEventListener("click", async () => {
       ? sortedQ.map((q, i) => `${i + 1}. ${q.text}`)
       : ["No open questions."]),
   ];
-  await navigator.clipboard.writeText(lines.join("\n"));
+  await copyToClipboard(lines.join("\n"));
   copyWaBtn.textContent = "Copied!";
   setTimeout(() => (copyWaBtn.textContent = "WhatsApp"), 1600);
 });
@@ -938,14 +994,14 @@ async function checkBackendHealth() {
 copyQuestionsBtn.addEventListener("click", async () => {
   const session = getActiveSession();
   if (!session) return;
-  const sorted = [...session.questions].sort((a, b) => a.tier - b.tier);
+  const sorted = [...session.questions].filter((q) => q.text?.trim()).sort((a, b) => a.tier - b.tier);
   const lines = [
     "QUESTIONS FOR CLIENT",
     ...(sorted.length
       ? sorted.map((q, i) => `${i + 1}. [Tier ${q.tier}] ${q.text}`)
       : ["No open questions."]),
   ];
-  await navigator.clipboard.writeText(lines.join("\n"));
+  await copyToClipboard(lines.join("\n"));
   copyQuestionsBtn.textContent = "Copied!";
   setTimeout(() => (copyQuestionsBtn.textContent = "Copy Questions"), 1600);
 });

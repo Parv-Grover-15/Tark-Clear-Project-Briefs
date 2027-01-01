@@ -2,8 +2,8 @@ import { routeRequest } from "./router.js";
 import { verifyAnalysisQuotes } from "./verifier.js";
 import { retrieveRagContext, formatRagPromptBlock } from "./rag.js";
 
-const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
-const FALLBACK_GEMINI_MODEL = "gemini-2.5-flash";
+const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
+const FALLBACK_GEMINI_MODEL = "gemini-2.0-flash";
 const DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b";
 
 const SYSTEM_PROMPT = `You are BriefReady, an expert project scoping assistant.
@@ -19,7 +19,8 @@ Rules:
    - Never mark as missing anything already answered (e.g., budget, page count, timeline, assets, exclusions).
    - Never invent features or requirements the client did not raise. No duplicates.
    - Tier 1 = blocker for quoting/timeline, Tier 2 = important functional detail, Tier 3 = nice-to-have.
-5. Draft at most 7 "questions" for the client:
+5. Provide 2-3 concise, practical "advice" items for how the freelancer/agency should scope, phase, or quote this project based on the retrieved domain playbooks.
+6. Draft at most 7 "questions" for the client:
    - Strictly ONE single question per item (never combine two questions with "and").
    - Plain language, no jargon, blockers (Tier 1) first, then Tier 2, then Tier 3. No duplicates.
 
@@ -29,6 +30,7 @@ Return ONLY valid JSON with this exact schema:
   "conflicts": [{ "id": "x1", "label": "Short conflict label", "quotes": ["exact substring"], "why": "1-sentence explanation" }],
   "unclear": [{ "id": "u1", "label": "Short unclear/guarantee label", "quotes": ["exact substring"], "why": "1-sentence explanation" }],
   "missing": [{ "id": "m1", "label": "Missing decision", "tier": 1 | 2 | 3 }],
+  "advice": [{ "id": "a1", "text": "1-sentence practical scoping or quoting advice" }],
   "questions": [{ "id": "q1", "text": "Plain-language question asking one thing", "tier": 1 | 2 | 3 }]
 }`;
 
@@ -252,7 +254,7 @@ function describeProviderError(providerName, err) {
 
 const AI_TIMEOUT_MS = 90_000;
 
-async function callGemini(text, route, apiKey, modelOverride = null) {
+async function callGemini(text, route, ragBlock, ragIds, apiKey, modelOverride = null) {
   const model =
     modelOverride || process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
 
@@ -276,7 +278,7 @@ async function callGemini(text, route, apiKey, modelOverride = null) {
               role: "user",
               parts: [
                 {
-                  text: `Client message:\n${text}`,
+                  text: `Retrieved Domain Scoping Playbooks (RAG):\n${ragBlock}\n\nClient message:\n${text}`,
                 },
               ],
             },
@@ -346,8 +348,10 @@ async function callGemini(text, route, apiKey, modelOverride = null) {
     mockMode: false,
     provider: "gemini",
     model,
+    tier: route.tier,
     routerReason: route.routerReason,
     checklists: route.checklists,
+    ragDocs: ragIds,
     tokens: {
       input: promptTokens,
       output: outputTokens,
@@ -374,7 +378,7 @@ async function callGroq(text, route, ragBlock, ragIds, apiKey) {
         { role: "system", content: SYSTEM_PROMPT },
         {
           role: "user",
-          content: `Client message:\n${text}`,
+          content: `Retrieved Domain Scoping Playbooks (RAG):\n${ragBlock}\n\nClient message:\n${text}`,
         },
       ],
     }),
@@ -466,7 +470,7 @@ export async function analyzeRequest(text) {
     outer: for (let i = 0; i < geminiKeys.length; i++) {
       for (const modelName of geminiModels) {
         try {
-          rawAnalysis = await callGemini(text, route, geminiKeys[i], modelName);
+          rawAnalysis = await callGemini(text, route, ragBlock, ragIds, geminiKeys[i], modelName);
           if (i > 0) rawAnalysis.meta.failoverFrom = "gemini-primary-key";
           else if (modelName !== geminiModels[0]) rawAnalysis.meta.failoverFrom = geminiModels[0];
           lastGeminiErr = null;
@@ -518,6 +522,15 @@ export async function analyzeRequest(text) {
 
   const verifyStart = performance.now();
   const verified = verifyAnalysisQuotes(text, rawAnalysis);
+  if (verified.advice.length === 0) {
+    const ragAdvice = retrieved
+      .map((r, idx) => (r.doc.advice ? { id: `a${idx + 1}`, text: r.doc.advice } : null))
+      .filter(Boolean);
+    verified.advice =
+      ragAdvice.length > 0
+        ? ragAdvice
+        : [{ id: "a1", text: "Lock down Tier 1 items (budget, launch date, and content readiness) before sending a fixed-price quote." }];
+  }
   const verificationMs = Math.max(1, Math.round(performance.now() - verifyStart));
 
   const totalMs = Math.max(1, Math.round(performance.now() - totalStart));
